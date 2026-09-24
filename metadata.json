@@ -1,0 +1,6 @@
+{
+  "name": "Discipline & Student Affairs Registry",
+  "description": "Institutional student conduct and disciplinary monitoring system with proctorial citations, tribunal dockets, hearings, and compliance tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

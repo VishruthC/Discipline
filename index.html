@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Discipline & Student Affairs Registry</title>
+    <meta name="description" content="Institutional student conduct and disciplinary monitoring system with proctorial citations, tribunal dockets, hearings, and compliance tracking." />
+    <meta property="og:title" content="Discipline & Student Affairs Registry" />
+    <meta property="og:description" content="Institutional student conduct and disciplinary monitoring system with proctorial citations, tribunal dockets, hearings, and compliance tracking." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.cdnfonts.com" crossorigin />
+    <link href="https://fonts.cdnfonts.com/css/google-sans-2" rel="stylesheet" />
+    <link href="https://fonts.cdnfonts.com/css/google-sans-text" rel="stylesheet" />
+  </head>
+  <body class="bg-[#f2f5fa] dark:bg-[#181818] text-[#0d2253] dark:text-[#f5f5f5] antialiased">
+    <div id="root">
+      <div style="min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; background-color: #f2f5fa; font-family: system-ui, -apple-system, sans-serif; user-select: none;">
+        <style>
+          @keyframes initShimmer { 0% { transform: translateX(-100%); } 50% { transform: translateX(120%); } 100% { transform: translateX(300%); } }
+          @media (prefers-color-scheme: dark) {
+            .init-bg { background-color: #181818 !important; color: #f5f5f5 !important; }
+            .init-crest { background-color: #252525 !important; border-color: #383838 !important; }
+            .init-track { background-color: #333333 !important; }
+            .init-bar { background-color: #f47b32 !important; }
+            .init-title { color: #f5f5f5 !important; }
+            .init-sub { color: #a1a1aa !important; }
+          }
+        </style>
+        <div class="init-bg" style="display: flex; flex-direction: column; align-items: center; max-width: 280px; width: 100%; padding: 24px; text-align: center;">
+          <div class="init-crest" style="width: 48px; height: 48px; border-radius: 10px; background: #072159; border: 1px solid #0d2a6b; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 16px;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <path d="m9 12 2 2 4-4"/>
+            </svg>
+          </div>
+          <div class="init-title" style="font-size: 14px; font-weight: 700; color: #08215c; margin-bottom: 2px; letter-spacing: -0.01em;">
+            Discipline Monitoring System
+          </div>
+          <div class="init-sub" style="font-size: 11px; font-weight: 500; color: #64748b; margin-bottom: 20px;">
+            RNS First Grade College
+          </div>
+          <div class="init-track" style="width: 192px; height: 4px; background: #dbe3ef; border-radius: 999px; overflow: hidden; position: relative;">
+            <div class="init-bar" style="height: 100%; width: 35%; background: #08215c; border-radius: 999px; animation: initShimmer 1.4s ease-in-out infinite;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
