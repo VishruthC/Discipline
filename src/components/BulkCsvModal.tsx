@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { createPortal } from "react-dom";
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { 
@@ -379,8 +380,8 @@ export function BulkCsvModal({ isOpen, onClose, onSuccess }: BulkCsvModalProps) 
     return true;
   });
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+  const modalContent = (
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 p-4">
       <div className="bg-white dark:bg-[#1e1e1e] border border-gray-100 dark:border-[#333333] rounded-lg shadow-xl w-full max-w-3xl overflow-hidden max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="flex justify-between items-center px-6 py-4 border-b border-gray-200 dark:border-[#333333]">
@@ -753,4 +754,6 @@ export function BulkCsvModal({ isOpen, onClose, onSuccess }: BulkCsvModalProps) 
       </div>
     </div>
   );
+
+  return createPortal(modalContent, document.body);
 }

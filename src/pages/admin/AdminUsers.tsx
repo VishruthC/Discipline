@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
 import { Badge } from '../../components/ui/badge';
 import { Input } from '../../components/ui/input';
@@ -48,6 +49,13 @@ export default function AdminUsers() {
     role: 'STUDENT' as UserRole
   });
   
+
+  // Modal portal container - renders modals at document body level
+  const ModalPortal = ({ isOpen, children }: { isOpen: boolean; children: React.ReactNode }) => {
+    if (!isOpen) return null;
+    return createPortal(children, document.body);
+  };
+
   if (loading) {
     return <DashboardSkeleton />;
   }
@@ -365,6 +373,7 @@ export default function AdminUsers() {
 
       {/* Add / Edit User Modal */}
       {(isAddModalOpen || isEditModalOpen) && (
+      <ModalPortal isOpen={isAddModalOpen || isEditModalOpen}>
         <div 
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-150"
           onClick={(e) => {
@@ -512,9 +521,11 @@ export default function AdminUsers() {
             </form>
           </div>
         </div>
+      </ModalPortal>
       )}
 
       {/* Delete Confirmation Dialog */}
+      <ModalPortal isOpen={!!userToDelete}>
       {userToDelete && (
         <div 
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-150"
@@ -581,6 +592,7 @@ export default function AdminUsers() {
           </div>
         </div>
       )}
+      </ModalPortal>
 
       {/* Bulk CSV Import Modal */}
       <BulkCsvModal
