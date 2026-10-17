@@ -1,15 +1,16 @@
 import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { 
-  LayoutDashboard, 
-  FileText, 
-  Users, 
-  Settings, 
+import {
+  LayoutDashboard,
+  FileText,
+  Users,
+  Settings,
   ShieldAlert,
   Scale,
   BarChart2,
   ShieldCheck,
+  UserCheck,
   LogOut
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
@@ -31,6 +32,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobile, onClose }) => {
         return 'Discipline Committee';
       case 'FACULTY':
         return 'Faculty Member';
+      case 'HOD':
+        return 'Head of Department';
+      case 'PRINCIPAL':
+        return 'Principal';
+      case 'COUNSELLOR':
+        return 'Student Counsellor';
       case 'STUDENT':
         return 'Student';
       default:
@@ -48,6 +55,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobile, onClose }) => {
       { name: 'Report Violation', path: '/faculty/report', icon: ShieldAlert },
       { name: 'My Reports', path: '/faculty/reports', icon: FileText },
     ],
+    HOD: [
+      { name: 'Dashboard', path: '/hod/dashboard', icon: LayoutDashboard },
+      { name: 'Cases & Hearings', path: '/hod/cases', icon: Scale },
+      { name: 'Parent Meetings', path: '/hod/parent-meetings', icon: Users },
+    ],
+    PRINCIPAL: [
+      { name: 'Dashboard', path: '/principal/dashboard', icon: LayoutDashboard },
+    ],
+    COUNSELLOR: [
+      { name: 'Dashboard', path: '/counsellor/dashboard', icon: LayoutDashboard },
+      { name: 'Counselling Records', path: '/counsellor/records', icon: FileText },
+    ],
     COMMITTEE: [
       { name: 'Dashboard', path: '/committee/dashboard', icon: LayoutDashboard },
       { name: 'Cases & Hearings', path: '/committee/queue', icon: Scale },
@@ -55,7 +74,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobile, onClose }) => {
     ],
     ADMIN: [
       { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
+      { name: 'Cases', path: '/admin/cases', icon: Scale },
       { name: 'Students & Users', path: '/admin/users', icon: Users },
+      { name: 'Parent Meetings', path: '/admin/parent-meetings', icon: UserCheck },
       { name: 'Settings', path: '/admin/settings', icon: Settings },
     ],
   };

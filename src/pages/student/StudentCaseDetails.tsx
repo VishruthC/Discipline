@@ -90,11 +90,13 @@ export default function StudentCaseDetails() {
 
   const needsResponse =
     !caseData.studentResponse &&
-    (caseData.status === 'AWAITING_STUDENT_RESPONSE' || caseData.status === 'REPORTED');
+    caseData.status === 'AWAITING_STUDENT_RESPONSE';
 
   const getStatusBadge = (status: CaseStatus) => {
     switch (status) {
       case 'REPORTED':
+      case 'HOD_REVIEW':
+        return <StatusBadge variant="neutral">UNDER HOD REVIEW</StatusBadge>;
       case 'AWAITING_STUDENT_RESPONSE':
         return <StatusBadge variant="watchlist">RESPONSE REQUIRED</StatusBadge>;
       case 'STUDENT_RESPONSE_SUBMITTED':
@@ -120,10 +122,10 @@ export default function StudentCaseDetails() {
           <span>Back to My Cases</span>
         </button>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#dbe3ef] dark:border-[#1e2c4a] pb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#dbe3ef] dark:border-[#333333] pb-4">
           <div>
             <div className="flex items-center gap-2 flex-wrap mb-1">
-              <span className="text-xs font-bold text-[#08215c] dark:text-[#93c5fd] bg-[#eef4ff] dark:bg-[#15254a] px-2 py-0.5 rounded border border-[#d6e3f8] dark:border-[#1e3a8a]">
+              <span className="text-xs font-bold text-[#08215c] dark:text-[#93c5fd] bg-[#eef4ff] dark:bg-[#282828] px-2 py-0.5 rounded border border-[#d6e3f8] dark:border-[#383838]">
                 CASE #{caseData.id}
               </span>
               {getStatusBadge(caseData.status)}
@@ -153,7 +155,7 @@ export default function StudentCaseDetails() {
         />
 
         <div className="p-5 space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-[8px] bg-[#f8fafc] dark:bg-[#15233c] border border-[#edf2f9] dark:border-[#1c2b48]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-[8px] bg-[#f8fafc] dark:bg-[#282828] border border-[#edf2f9] dark:border-[#333333]">
             <MetadataItem
               label="INCIDENT DATE"
               value={new Date(caseData.incidentDate).toLocaleDateString()}
@@ -161,7 +163,7 @@ export default function StudentCaseDetails() {
             />
             <MetadataItem
               label="LOCATION"
-              value={caseData.locationDetail || caseData.location || 'Campus Quad'}
+              value={caseData.locationDetail || caseData.location || 'Not specified'}
               icon={MapPin}
             />
             <MetadataItem
@@ -199,9 +201,8 @@ export default function StudentCaseDetails() {
               <EvidenceCard
                 key={ev.id}
                 fileName={ev.fileName}
-                fileSize="1.4 MB"
                 thumbnailUrl={ev.fileUrl.startsWith('http') ? ev.fileUrl : undefined}
-                verified={true}
+                verified={Boolean(ev.fileUrl)}
               />
             ))}
           </div>

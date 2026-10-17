@@ -3,12 +3,13 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { Navigate } from 'react-router-dom';
 import { Button } from '../../components/ui/button';
-import { LogIn, AlertCircle, Building2, Scale, Lock, Sun, Moon } from 'lucide-react';
+import { LogIn, AlertCircle, AlertTriangle, Building2, Scale, Lock, Sun, Moon } from 'lucide-react';
 import { auth } from '../../lib/firebase';
 import { LoadingScreen } from '../../components/common/LoadingScreen';
+import { LegalLinks } from '../../components/common/LegalLinks';
 
 export default function Login() {
-  const { user, login } = useAuth();
+  const { user, login, authNotice } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const [error, setError] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
@@ -101,6 +102,45 @@ export default function Login() {
                   <p className="mt-1 text-sm text-slate-500 dark:text-[#CDCDCD]">Authenticate using your college credentials.</p>
                 </div>
 
+                {authNotice && (
+                  <div
+                    role="alert"
+                    className={`rounded-md p-4 border ${
+                      authNotice.kind === 'warning'
+                        ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/50'
+                        : 'bg-red-50 dark:bg-red-950/30 border-red-100 dark:border-red-900/50'
+                    }`}
+                  >
+                    <div className="flex">
+                      {authNotice.kind === 'warning' ? (
+                        <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400 shrink-0" aria-hidden="true" />
+                      )}
+                      <div className="ml-3">
+                        <h3
+                          className={`text-sm font-medium ${
+                            authNotice.kind === 'warning'
+                              ? 'text-amber-800 dark:text-amber-300'
+                              : 'text-red-800 dark:text-red-300'
+                          }`}
+                        >
+                          {authNotice.title}
+                        </h3>
+                        <div
+                          className={`mt-1 text-sm ${
+                            authNotice.kind === 'warning'
+                              ? 'text-amber-700 dark:text-amber-200'
+                              : 'text-red-700 dark:text-red-200'
+                          }`}
+                        >
+                          <p>{authNotice.message}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {error && (
                   <div className="rounded-md bg-red-50 dark:bg-red-950/30 p-4 border border-red-100 dark:border-red-900/50">
                     <div className="flex">
@@ -143,11 +183,7 @@ export default function Login() {
               <p className="text-sm font-medium text-slate-900 dark:text-[#ffffff]">RNS First Grade College (Autonomous)</p>
               <p className="text-xs text-slate-500 dark:text-[#CDCDCD]">Dr. Vishnuvardhan Road, Channasandra, R R Nagar, Bengaluru</p>
             </div>
-            <div className="flex gap-6 text-xs font-medium text-slate-500 dark:text-[#a1a1aa]">
-              <a href="#" className="hover:text-slate-900 dark:hover:text-[#f5f5f5] transition-colors">IT Support</a>
-              <a href="#" className="hover:text-slate-900 dark:hover:text-[#f5f5f5] transition-colors">Privacy Policy</a>
-              <a href="#" className="hover:text-slate-900 dark:hover:text-[#f5f5f5] transition-colors">Terms of Use</a>
-            </div>
+            <LegalLinks />
           </div>
           <div className="mt-8 flex flex-col items-center justify-between gap-4 border-t border-slate-100 dark:border-[#333333] pt-6 sm:flex-row">
             <p className="text-xs text-slate-400 dark:text-[#CDCDCD]">

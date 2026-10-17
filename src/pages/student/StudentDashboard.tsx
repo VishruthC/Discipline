@@ -2,6 +2,7 @@ import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCases } from '../../hooks/useData';
 import { useAuth } from '../../contexts/AuthContext';
+import { isOwnCase } from '../../lib/utils';
 import { DashboardSkeleton } from '../../components/institutional/DashboardSkeleton';
 import {
   SectionCard,
@@ -32,16 +33,22 @@ export default function StudentDashboard() {
     return <DashboardSkeleton />;
   }
 
+  // RBAC: a student only ever sees cases filed against them
+  const myCases = cases.filter(c => isOwnCase(c, user));
+
   // Find cases for student
-  const activeCases = cases.filter(c => c.status !== 'RESOLVED' && c.status !== 'REJECTED');
+  const activeCases = myCases.filter(c => c.status !== 'RESOLVED' && c.status !== 'REJECTED');
+  // Students respond only after the HOD forwards the case
   const requiresResponse = activeCases.filter(
-    c => c.status === 'REPORTED' || c.status === 'AWAITING_STUDENT_RESPONSE'
+    c => c.status === 'AWAITING_STUDENT_RESPONSE'
   );
-  const resolvedCases = cases.filter(c => c.status === 'RESOLVED');
+  const resolvedCases = myCases.filter(c => c.status === 'RESOLVED');
 
   const getStatusBadge = (status: CaseStatus) => {
     switch (status) {
       case 'REPORTED':
+      case 'HOD_REVIEW':
+        return <StatusBadge variant="neutral">UNDER HOD REVIEW</StatusBadge>;
       case 'AWAITING_STUDENT_RESPONSE':
         return <StatusBadge variant="watchlist">RESPONSE REQUIRED</StatusBadge>;
       case 'STUDENT_RESPONSE_SUBMITTED':
@@ -63,13 +70,15 @@ export default function StudentDashboard() {
             Student Conduct & Academic Integrity Ledger
           </h1>
           <p className="text-xs text-[#556987] dark:text-[#a1a1aa] mt-1 font-medium">
-            Record Holder: <span className="font-bold text-[#08215c] dark:text-[#f5f5f5]">{user?.fullName}</span> • USN: <span className="text-[#2563eb] dark:text-[#60a5fa]">{user?.identifier || '2023-CS-084'}</span>
+            Record Holder: <span className="font-bold text-[#08215c] dark:text-[#f5f5f5]">{user?.fullName}</span> • USN: <span className="text-[#2563eb] dark:text-[#60a5fa]">{user?.identifier || 'USN not set'}</span>
           </p>
         </div>
 
-        <span className="text-xs font-bold text-[#08215c] dark:text-[#93c5fd] bg-[#eef4ff] dark:bg-[#202020] px-2.5 py-1 rounded-[6px] border border-[#d6e3f8] dark:border-[#383838] shrink-0 self-start sm:self-auto">
-          ACADEMIC STATUS: ACTIVE
-        </span>
+        {user?.status && (
+          <span className="text-xs font-bold text-[#08215c] dark:text-[#93c5fd] bg-[#eef4ff] dark:bg-[#202020] px-2.5 py-1 rounded-[6px] border border-[#d6e3f8] dark:border-[#383838] shrink-0 self-start sm:self-auto">
+            ACADEMIC STATUS: {user.status.toUpperCase()}
+          </span>
+        )}
       </div>
 
       {/* Summons / Urgent Action Banner if response is required */}
@@ -131,7 +140,7 @@ export default function StudentDashboard() {
           />
 
           <div className="divide-y divide-[#edf2f9] dark:divide-[#333333]">
-            {cases.map((c) => (
+            {myCases.map((c) => (
               <div
                 key={c.id}
                 onClick={() => navigate(`/student/cases/${c.id}`)}
@@ -175,7 +184,7 @@ export default function StudentDashboard() {
               </div>
             ))}
 
-            {cases.length === 0 && (
+            {myCases.length === 0 && (
               <div className="p-8 text-center text-xs text-[#64748b] dark:text-[#a1a1aa]">
                 No disciplinary citations or conduct matters recorded on your ledger.
               </div>

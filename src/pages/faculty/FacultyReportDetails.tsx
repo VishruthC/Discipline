@@ -10,6 +10,8 @@ import { DashboardSkeleton } from '../../components/institutional/DashboardSkele
 const getStatusBadge = (status: CaseStatus) => {
   switch (status) {
     case 'REPORTED':
+    case 'HOD_REVIEW':
+      return <Badge variant="secondary">Under HOD Review</Badge>;
     case 'AWAITING_STUDENT_RESPONSE':
       return <Badge variant="warning">Awaiting Student Response</Badge>;
     case 'STUDENT_RESPONSE_SUBMITTED':
@@ -51,7 +53,7 @@ export default function FacultyReportDetails() {
           variant="ghost" 
           size="sm" 
           onClick={() => navigate('/faculty/reports')} 
-          className="-ml-2 mb-4 text-gray-500 dark:text-[#94a3b8] hover:text-gray-900 dark:hover:text-[#f1f5f9] hover:bg-gray-100 dark:hover:bg-[#16243f]"
+          className="-ml-2 mb-4 text-gray-500 dark:text-[#94a3b8] hover:text-gray-900 dark:hover:text-[#f1f5f9] hover:bg-gray-100 dark:hover:bg-[#282828]"
         >
           <ArrowLeft className="w-4 h-4 mr-2" /> Back to Reports
         </Button>
@@ -112,12 +114,25 @@ export default function FacultyReportDetails() {
               <h2 className="text-lg font-medium text-gray-900 dark:text-[#f5f5f5] mb-4">Attached Evidence</h2>
               <ul className="divide-y divide-gray-100 dark:divide-[#333333] border border-gray-200 dark:border-[#333333] rounded-md bg-white dark:bg-[#1e1e1e]">
                 {caseData.evidence.map(ev => (
-                  <li key={ev.id} className="flex items-center justify-between p-3 text-sm">
-                    <div className="flex items-center">
+                  <li key={ev.id} className="flex items-center justify-between gap-3 p-3 text-sm">
+                    <div className="flex items-center min-w-0">
                       <FileText className="w-4 h-4 text-gray-400 dark:text-[#a1a1aa] mr-3 shrink-0" />
-                      <span className="font-medium text-gray-900 dark:text-[#f5f5f5]">{ev.fileName}</span>
+                      <span className="font-medium text-gray-900 dark:text-[#f5f5f5] truncate">{ev.fileName}</span>
                     </div>
-                    <Button variant="link" size="sm" className="h-auto p-0 text-blue-600 dark:text-[#93c5fd]">Download</Button>
+                    {ev.fileUrl ? (
+                      <a
+                        href={ev.fileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="shrink-0 text-xs font-medium text-blue-600 dark:text-[#93c5fd] hover:underline"
+                      >
+                        Open file
+                      </a>
+                    ) : (
+                      <span className="shrink-0 text-xs text-gray-400 dark:text-[#a1a1aa]">
+                        No file attached
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

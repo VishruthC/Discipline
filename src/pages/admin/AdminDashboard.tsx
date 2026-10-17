@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCases, useUsers } from '../../hooks/useData';
 import { DashboardSkeleton } from '../../components/institutional/DashboardSkeleton';
-import { SectionCard, SectionHeader, StatMetricCard } from '../../components/institutional/DesignSystem';
-import { Users, Settings, Activity, ShieldCheck, ArrowRight, UserPlus, Sliders, Database } from 'lucide-react';
+import { SectionCard, SectionHeader, StatMetricCard, StatusBadge, ViolationBadge } from '../../components/institutional/DesignSystem';
+import { Users, Settings, Activity, ShieldCheck, ArrowRight, UserPlus, Sliders, Database, Scale, Calendar } from 'lucide-react';
+import { CaseStatus } from '../../types';
 
 export default function AdminDashboard() {
   const { user } = useAuth();
@@ -17,8 +18,25 @@ export default function AdminDashboard() {
   }
 
   const totalUsers = users.length;
-  const activeCases = cases.filter(c => c.status !== 'RESOLVED' && c.status !== 'REJECTED').length;
+  const activeCasesList = cases
+    .filter(c => c.status !== 'RESOLVED' && c.status !== 'REJECTED' && c.status !== 'WITHDRAWN')
+    .sort((a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime());
   const resolvedCases = cases.filter(c => c.status === 'RESOLVED').length;
+
+  const getStatusBadge = (status: CaseStatus) => {
+    switch (status) {
+      case 'REPORTED':
+      case 'AWAITING_STUDENT_RESPONSE':
+        return <StatusBadge variant="watchlist">AWAITING STUDENT</StatusBadge>;
+      case 'STUDENT_RESPONSE_SUBMITTED':
+      case 'COMMITTEE_REVIEW':
+        return <StatusBadge variant="urgent">UNDER REVIEW</StatusBadge>;
+      case 'ACTION_ASSIGNED':
+        return <StatusBadge variant="pending">ACTION ASSIGNED</StatusBadge>;
+      default:
+        return <StatusBadge variant="neutral">{status.replace(/_/g, ' ')}</StatusBadge>;
+    }
+  };
 
   return (
     <div className="space-y-6 max-w-6xl">
@@ -45,7 +63,7 @@ export default function AdminDashboard() {
         />
         <StatMetricCard
           label="ACTIVE CASES"
-          value={activeCases}
+          value={activeCasesList.length}
           subtitle="Currently open and in progress"
           subBadge="IN PROGRESS"
           icon={Activity}
@@ -63,14 +81,89 @@ export default function AdminDashboard() {
         />
       </div>
 
+      {/* Active Cases Registry — full visibility for the administrator */}
+      <div className="animate-slide-up-delay-2">
+        <SectionCard>
+          <SectionHeader
+            icon={Scale}
+            title="Active Cases"
+            subtitle="All cases currently open in the disciplinary registry"
+            badge={<StatusBadge variant="watchlist">{activeCasesList.length} OPEN</StatusBadge>}
+            action={
+              <button
+                type="button"
+                onClick={() => navigate('/admin/cases')}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0b2568] dark:text-[#93c5fd] hover:text-[#2563eb] dark:hover:text-[#60a5fa] transition-colors"
+              >
+                <span>View All Cases</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            }
+          />
+
+          <div className="divide-y divide-[#edf2f9] dark:divide-[#333333]">
+            {activeCasesList.map((c) => (
+              <div
+                key={c.id}
+                onClick={() => navigate(`/admin/cases/${encodeURIComponent(c.id)}`)}
+                className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#f8fafc] dark:hover:bg-[#262626] transition-colors cursor-pointer group"
+              >
+                <div className="space-y-1.5 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-[#08215c] dark:text-[#93c5fd] bg-[#eef4ff] dark:bg-[#202020] px-2 py-0.5 rounded border border-[#d6e3f8] dark:border-[#383838]">
+                      #{c.id}
+                    </span>
+                    <ViolationBadge
+                      label={c.violationClass || c.categoryName}
+                      tone={c.violationTone || (c.severity === 'CRITICAL' ? 'red' : 'blue')}
+                    />
+                    {getStatusBadge(c.status)}
+                  </div>
+                  <p className="text-xs font-bold text-[#08215c] dark:text-[#f5f5f5] truncate">
+                    {c.studentName || 'Unknown Student'}
+                    <span className="font-medium text-[#2563eb] dark:text-[#60a5fa]"> • {c.usn || c.studentId}</span>
+                  </p>
+                  <div className="flex items-center gap-4 text-[11px] text-[#64748b] dark:text-[#a1a1aa]">
+                    <span className="flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5 text-[#08215c] dark:text-[#93c5fd]" />
+                      Reported: {new Date(c.createdAt).toLocaleDateString()}
+                    </span>
+                    <span>{c.department || 'General'}</span>
+                    {c.hearingScheduled && (
+                      <span className="font-semibold text-[#f47b32]">Hearing: {c.hearingScheduled}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+                  <span className="text-xs font-bold text-[#0b2568] dark:text-[#93c5fd] group-hover:text-[#2563eb] dark:group-hover:text-[#60a5fa] transition-colors">
+                    Open Review
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#0b2568] dark:text-[#93c5fd] group-hover:translate-x-0.5 transition-transform" />
+                </div>
+              </div>
+            ))}
+
+            {activeCasesList.length === 0 && (
+              <div className="p-8 text-center">
+                <p className="text-xs font-semibold text-[#08215c] dark:text-[#f5f5f5]">No active cases</p>
+                <p className="text-[11px] text-[#64748b] dark:text-[#a1a1aa] max-w-md mx-auto mt-1">
+                  All disciplinary cases are resolved or closed. New reports submitted by faculty will appear here.
+                </p>
+              </div>
+            )}
+          </div>
+        </SectionCard>
+      </div>
+
       {/* Main Admin Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 animate-slide-up-delay-2">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 animate-slide-up-delay-3">
         {/* User Management */}
         <SectionCard className="p-5 flex flex-col justify-between">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-[6px] bg-[#eef4ff] dark:bg-[#162648] border border-[#d6e3f8] dark:border-[#1e3a8a] flex items-center justify-center text-[#08215c] dark:text-[#93c5fd]">
+                <div className="w-8 h-8 rounded-[6px] bg-[#eef4ff] dark:bg-[#282828] border border-[#d6e3f8] dark:border-[#383838] flex items-center justify-center text-[#08215c] dark:text-[#93c5fd]">
                   <Users className="w-4 h-4 text-[#08215c] dark:text-[#93c5fd]" />
                 </div>
                 <div>
@@ -103,7 +196,7 @@ export default function AdminDashboard() {
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-[6px] bg-[#eef4ff] dark:bg-[#162648] border border-[#d6e3f8] dark:border-[#1e3a8a] flex items-center justify-center text-[#08215c] dark:text-[#93c5fd]">
+                <div className="w-8 h-8 rounded-[6px] bg-[#eef4ff] dark:bg-[#282828] border border-[#d6e3f8] dark:border-[#383838] flex items-center justify-center text-[#08215c] dark:text-[#93c5fd]">
                   <Settings className="w-4 h-4 text-[#08215c] dark:text-[#93c5fd]" />
                 </div>
                 <div>

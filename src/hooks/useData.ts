@@ -21,8 +21,8 @@ export function useCases() {
     swrConfig
   );
 
-  return { 
-    cases: data || [], 
+  return {
+    cases: data || [],
     loading: isLoading, // Only true on first load when cache is empty
     error,
     isValidating, // True during background fetch
@@ -37,9 +37,77 @@ export function useUsers() {
     swrConfig
   );
 
-  return { 
-    users: data || [], 
+  return {
+    users: data || [],
     loading: isLoading, // Only true on first load when cache is empty
+    error,
+    isValidating,
+    refresh: mutate
+  };
+}
+
+export function useCounsellingRecords() {
+  const { data, error, isLoading, isValidating, mutate } = useSWR(
+    'counselling_records',
+    () => api.getCounsellingRecords(),
+    swrConfig
+  );
+
+  return {
+    records: data || [],
+    loading: isLoading,
+    error,
+    isValidating,
+    refresh: mutate
+  };
+}
+
+export function useParentMeetings() {
+  const { data, error, isLoading, isValidating, mutate } = useSWR(
+    'parent_meetings',
+    () => api.getParentMeetings(),
+    swrConfig
+  );
+
+  return {
+    meetings: data || [],
+    loading: isLoading,
+    error,
+    isValidating,
+    refresh: mutate
+  };
+}
+
+// Violation categories — admin-managed taxonomy from the Firestore
+// `categories` collection. Empty until an administrator configures them.
+export function useCategories() {
+  const { data, error, isLoading, isValidating, mutate } = useSWR(
+    'categories',
+    () => api.getCategories(),
+    swrConfig
+  );
+
+  return {
+    categories: (data || []) as Array<{ id: string; name: string; description?: string }>,
+    loading: isLoading,
+    error,
+    isValidating,
+    refresh: mutate
+  };
+}
+
+// Disciplinary action types — admin-managed taxonomy from the Firestore
+// `action_types` collection. Empty until an administrator configures them.
+export function useActionTypes() {
+  const { data, error, isLoading, isValidating, mutate } = useSWR(
+    'action_types',
+    () => api.getActionTypes(),
+    swrConfig
+  );
+
+  return {
+    actionTypes: (data || []) as Array<{ id: string; name: string; description?: string }>,
+    loading: isLoading,
     error,
     isValidating,
     refresh: mutate

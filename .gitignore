@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Firebase service account keys (NEVER commit)
+serviceAccountKey.json
+*serviceAccount*.json
+*service-account*.json

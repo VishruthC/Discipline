@@ -9,6 +9,9 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { NotificationProvider } from './contexts/NotificationContext';
 import { AppLayout } from './components/layout/AppLayout';
 import Login from './pages/auth/Login';
+import NotFound from './pages/NotFound';
+import PrivacyPolicy from './pages/PrivacyPolicy';
+import TermsOfUse from './pages/TermsOfUse';
 import StudentDashboard from './pages/student/StudentDashboard';
 import StudentCases from './pages/student/StudentCases';
 import StudentCaseDetails from './pages/student/StudentCaseDetails';
@@ -23,6 +26,12 @@ import CommitteeAnalytics from './pages/committee/CommitteeAnalytics';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import AdminUsers from './pages/admin/AdminUsers';
 import AdminSettings from './pages/admin/AdminSettings';
+import HODDashboard from './pages/hod/HODDashboard';
+import HODReview from './pages/hod/HODReview';
+import PrincipalDashboard from './pages/principal/PrincipalDashboard';
+import CounsellorDashboard from './pages/counsellor/CounsellorDashboard';
+import CounsellorRecords from './pages/counsellor/CounsellorRecords';
+import ParentMeetings from './pages/hod/ParentMeetings';
 import { UserRole } from './types';
 
 // Protected Route wrapper
@@ -44,6 +53,17 @@ export default function App() {
           <NotificationProvider>
             <Routes>
               <Route path="/login" element={<Login />} />
+              <Route path="/privacy" element={<PrivacyPolicy />} />
+              <Route path="/terms" element={<TermsOfUse />} />
+              {/* Root always funnels through login, which bounces
+                  authenticated users straight to their dashboard */}
+              <Route path="/" element={<Navigate to="/login" replace />} />
+
+              {/* Catch-all: unknown URLs get a real 404 with a way back.
+                  Kept outside AppLayout so the auth gate can't swallow it —
+                  logged-out visitors get "Return to sign in", logged-in
+                  users get "Return to your dashboard". */}
+              <Route path="*" element={<NotFound />} />
               
               <Route element={<AppLayout />}>
                 {/* Student Routes */}
@@ -80,17 +100,17 @@ export default function App() {
                   </RoleRoute>
                 } />
                 <Route path="/faculty/report" element={
-                  <RoleRoute roles={['FACULTY', 'ADMIN']}>
+                  <RoleRoute roles={['FACULTY', 'HOD', 'ADMIN']}>
                     <ReportViolation />
                   </RoleRoute>
                 } />
                 <Route path="/faculty/reports" element={
-                  <RoleRoute roles={['FACULTY']}>
+                  <RoleRoute roles={['FACULTY', 'HOD']}>
                     <FacultyReports />
                   </RoleRoute>
                 } />
                 <Route path="/faculty/reports/*" element={
-                  <RoleRoute roles={['FACULTY', 'ADMIN']}>
+                  <RoleRoute roles={['FACULTY', 'HOD', 'ADMIN']}>
                     <FacultyReportDetails />
                   </RoleRoute>
                 } />
@@ -138,14 +158,85 @@ export default function App() {
                     <AdminUsers />
                   </RoleRoute>
                 } />
+                <Route path="/admin/cases" element={
+                  <RoleRoute roles={['ADMIN']}>
+                    <CommitteeQueue />
+                  </RoleRoute>
+                } />
+                <Route path="/admin/cases/*" element={
+                  <RoleRoute roles={['ADMIN']}>
+                    <CommitteeCaseReview />
+                  </RoleRoute>
+                } />
                 <Route path="/admin/settings" element={
                   <RoleRoute roles={['ADMIN']}>
                     <AdminSettings />
                   </RoleRoute>
                 } />
-                
-                {/* Catch-all redirect */}
-                <Route path="*" element={<Navigate to="/login" replace />} />
+                <Route path="/admin/parent-meetings" element={
+                  <RoleRoute roles={['ADMIN']}>
+                    <ParentMeetings />
+                  </RoleRoute>
+                } />
+
+                {/* HOD Routes */}
+                <Route path="/hod" element={
+                  <RoleRoute roles={['HOD']}>
+                    <HODDashboard />
+                  </RoleRoute>
+                } />
+                <Route path="/hod/dashboard" element={
+                  <RoleRoute roles={['HOD']}>
+                    <HODDashboard />
+                  </RoleRoute>
+                } />
+                <Route path="/hod/cases" element={
+                  <RoleRoute roles={['HOD']}>
+                    <CommitteeQueue />
+                  </RoleRoute>
+                } />
+                <Route path="/hod/review/*" element={
+                  <RoleRoute roles={['HOD', 'ADMIN']}>
+                    <HODReview />
+                  </RoleRoute>
+                } />
+                <Route path="/hod/parent-meetings" element={
+                  <RoleRoute roles={['HOD']}>
+                    <ParentMeetings />
+                  </RoleRoute>
+                } />
+
+                {/* Principal Routes */}
+                <Route path="/principal" element={
+                  <RoleRoute roles={['PRINCIPAL']}>
+                    <PrincipalDashboard />
+                  </RoleRoute>
+                } />
+                <Route path="/principal/dashboard" element={
+                  <RoleRoute roles={['PRINCIPAL']}>
+                    <PrincipalDashboard />
+                  </RoleRoute>
+                } />
+
+                {/* Counsellor Routes */}
+                <Route path="/counsellor" element={
+                  <RoleRoute roles={['COUNSELLOR']}>
+                    <CounsellorDashboard />
+                  </RoleRoute>
+                } />
+                <Route path="/counsellor/dashboard" element={
+                  <RoleRoute roles={['COUNSELLOR']}>
+                    <CounsellorDashboard />
+                  </RoleRoute>
+                } />
+                <Route path="/counsellor/records" element={
+                  <RoleRoute roles={['COUNSELLOR']}>
+                    <CounsellorRecords />
+                  </RoleRoute>
+                } />
+                {/* Unknown paths render the standalone 404 — declared at the
+                    top level below, OUTSIDE the auth-gated AppLayout, so
+                    logged-out visitors see it too */}
               </Route>
             </Routes>
           </NotificationProvider>

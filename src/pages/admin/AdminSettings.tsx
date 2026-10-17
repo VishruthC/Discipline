@@ -2,25 +2,45 @@ import React, { useState } from 'react';
 import { useCases } from '../../hooks/useData';
 import { api } from '../../lib/api';
 import { SectionCard, SectionHeader, StatusBadge } from '../../components/institutional/DesignSystem';
-import { Settings, Database, RotateCcw, Trash2, CheckCircle2, ShieldAlert, Save } from 'lucide-react';
+import { Settings, Database, Trash2, CheckCircle2, ShieldAlert, Save } from 'lucide-react';
+import { SUPPORT_EMAIL } from '../../components/common/LegalLinks';
+
+// Governance parameters are persisted on this device until server-side
+// settings storage is available. Key lives beside the other store keys in api.ts.
+const SETTINGS_KEY = 'disciplinary_system_settings';
+
+interface GovernanceSettings {
+  institutionName: string;
+  contactEmail: string;
+  guardianAlerts: boolean;
+  defenseWindow: boolean;
+}
+
+const DEFAULT_SETTINGS: GovernanceSettings = {
+  institutionName: 'RNS First Grade College (Autonomous)',
+  contactEmail: SUPPORT_EMAIL,
+  guardianAlerts: true,
+  defenseWindow: true,
+};
+
+function loadSettings(): GovernanceSettings {
+  try {
+    const stored = localStorage.getItem(SETTINGS_KEY);
+    if (stored) return { ...DEFAULT_SETTINGS, ...JSON.parse(stored) };
+  } catch {
+    // Corrupt or unavailable local storage — fall back to defaults
+  }
+  return DEFAULT_SETTINGS;
+}
 
 export default function AdminSettings() {
   const { cases, refresh } = useCases();
-  const [institutionName, setInstitutionName] = useState('Central University of Technology');
-  const [contactEmail, setContactEmail] = useState('proctor.conduct@university.edu');
-  const [emailAlerts, setEmailAlerts] = useState(true);
-  const [studentAppeals, setStudentAppeals] = useState(true);
+  const [institutionName, setInstitutionName] = useState(() => loadSettings().institutionName);
+  const [contactEmail, setContactEmail] = useState(() => loadSettings().contactEmail);
+  const [guardianAlerts, setGuardianAlerts] = useState(() => loadSettings().guardianAlerts);
+  const [defenseWindow, setDefenseWindow] = useState(() => loadSettings().defenseWindow);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-
-  const handleSeedDatabase = async () => {
-    setIsProcessing(true);
-    await api.seedDatabase();
-    if (refresh) await refresh();
-    setIsProcessing(false);
-    setStatusMessage('Database seeded with standard institutional sample cases.');
-    setTimeout(() => setStatusMessage(null), 4000);
-  };
 
   const handleClearDatabase = async () => {
     if (!window.confirm('Are you sure you want to wipe all records from the case ledger? This will reset the database to a clean zero-case state.')) {
@@ -35,7 +55,18 @@ export default function AdminSettings() {
   };
 
   const handleSaveSettings = () => {
-    setStatusMessage('System parameters successfully saved to central registry.');
+    try {
+      const settings: GovernanceSettings = {
+        institutionName: institutionName.trim() || DEFAULT_SETTINGS.institutionName,
+        contactEmail: contactEmail.trim() || DEFAULT_SETTINGS.contactEmail,
+        guardianAlerts,
+        defenseWindow,
+      };
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+      setStatusMessage('Governance parameters saved on this device.');
+    } catch {
+      setStatusMessage('Could not save parameters — browser storage is unavailable.');
+    }
     setTimeout(() => setStatusMessage(null), 3500);
   };
 
@@ -69,20 +100,10 @@ export default function AdminSettings() {
         />
         <div className="p-5 space-y-4">
           <p className="text-xs text-[#556987] dark:text-[#94a3b8] leading-relaxed">
-            Manage live ledger records directly. You can seed standard institutional demo cases or completely wipe all records to maintain a clean, zero-case production state.
+            Manage live ledger records directly. You can wipe all records to reset the database to a clean, zero-case production state.
           </p>
 
           <div className="pt-2 flex flex-wrap gap-3">
-            <button
-              type="button"
-              disabled={isProcessing}
-              onClick={handleSeedDatabase}
-              className="px-4 py-2 text-xs font-bold rounded-[6px] bg-[#08215c] dark:bg-[#333333] text-white hover:bg-[#061845] dark:hover:bg-[#444444] transition-colors flex items-center gap-2"
-            >
-              <RotateCcw className={`w-3.5 h-3.5 ${isProcessing ? 'animate-spin' : ''}`} />
-              <span>Seed Sample Data to Database</span>
-            </button>
-
             <button
               type="button"
               disabled={isProcessing || cases.length === 0}
@@ -134,8 +155,8 @@ export default function AdminSettings() {
               </div>
               <input
                 type="checkbox"
-                checked={emailAlerts}
-                onChange={(e) => setEmailAlerts(e.target.checked)}
+                checked={guardianAlerts}
+                onChange={(e) => setGuardianAlerts(e.target.checked)}
                 className="w-4 h-4 accent-[#08215c]"
               />
             </label>
@@ -147,8 +168,8 @@ export default function AdminSettings() {
               </div>
               <input
                 type="checkbox"
-                checked={studentAppeals}
-                onChange={(e) => setStudentAppeals(e.target.checked)}
+                checked={defenseWindow}
+                onChange={(e) => setDefenseWindow(e.target.checked)}
                 className="w-4 h-4 accent-[#08215c]"
               />
             </label>

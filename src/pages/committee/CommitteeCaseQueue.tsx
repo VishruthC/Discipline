@@ -68,7 +68,7 @@ export default function CommitteeCaseQueue() {
 
   return (
     <div className="space-y-6 max-w-6xl animate-slide-up">
-      <div className="border-b border-gray-200 dark:border-[#1e2c4a] pb-5">
+      <div className="border-b border-gray-200 dark:border-[#333333] pb-5">
         <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-[#f1f5f9]">Case Queue</h1>
         <p className="text-sm text-gray-500 dark:text-[#94a3b8] mt-1">Manage and review active disciplinary cases.</p>
       </div>
@@ -93,13 +93,13 @@ export default function CommitteeCaseQueue() {
         </div>
       </div>
 
-      <div className="border border-gray-200 dark:border-[#1e2c4a] rounded-lg bg-white dark:bg-[#111a2e] overflow-hidden">
+      <div className="border border-gray-200 dark:border-[#333333] rounded-lg bg-white dark:bg-[#282828] overflow-hidden">
         {/* Mobile View */}
-        <div className="md:hidden flex flex-col divide-y divide-gray-100 dark:divide-[#1e2c4a]">
+        <div className="md:hidden flex flex-col divide-y divide-gray-100 dark:divide-[#333333]">
           {filteredCases.map((c) => (
             <div 
               key={c.id} 
-              className="p-4 flex flex-col gap-3 hover:bg-gray-50 dark:hover:bg-[#16243f] cursor-pointer transition-colors"
+              className="p-4 flex flex-col gap-3 hover:bg-gray-50 dark:hover:bg-[#282828] cursor-pointer transition-colors"
               onClick={() => navigate(`/committee/queue/${c.id}`)}
             >
               <div className="flex justify-between items-start">
@@ -121,7 +121,7 @@ export default function CommitteeCaseQueue() {
         <div className="hidden md:block">
           <Table>
             <TableHeader>
-              <TableRow className="bg-gray-50 dark:bg-[#142038] hover:bg-gray-50 dark:hover:bg-[#142038] border-b-gray-200 dark:border-[#1e2c4a]">
+              <TableRow className="bg-gray-50 dark:bg-[#282828] hover:bg-gray-50 dark:hover:bg-[#282828] border-b-gray-200 dark:border-[#333333]">
                 <TableHead className="font-medium text-gray-900 dark:text-[#f1f5f9] w-24">Case ID</TableHead>
                 <TableHead className="font-medium text-gray-900 dark:text-[#f1f5f9]">Student</TableHead>
                 <TableHead className="font-medium text-gray-900 dark:text-[#f1f5f9]">Category</TableHead>
@@ -133,7 +133,7 @@ export default function CommitteeCaseQueue() {
               {filteredCases.map((c) => (
                 <TableRow 
                   key={c.id} 
-                  className="cursor-pointer hover:bg-gray-50 dark:hover:bg-[#16243f]"
+                  className="cursor-pointer hover:bg-gray-50 dark:hover:bg-[#282828]"
                   onClick={() => navigate(`/committee/queue/${c.id}`)}
                 >
                   <TableCell className="text-gray-500 dark:text-[#94a3b8] text-xs">{c.id.split('-')[1]}</TableCell>

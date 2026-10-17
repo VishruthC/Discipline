@@ -43,7 +43,13 @@ export const AppLayout: React.FC = () => {
       <div className="flex flex-1 flex-col overflow-hidden">
         <InstitutionHeader onMenuClick={() => setMobileMenuOpen(true)} />
         <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-6 pb-8">
-          <div key={location.pathname} className="mx-auto max-w-[1400px] animate-slide-up">
+          {/* Content column: the wrapper caps the workspace at 1400px and
+              centers it in the space beside the sidebar. [&>*]:mx-auto
+              centers any page that further constrains itself (max-w-5xl,
+              max-w-6xl, ...) — full-width pages are unaffected because auto
+              margins resolve to 0 on full-width blocks. New pages are
+              centered automatically without needing their own mx-auto. */}
+          <div key={location.pathname} className="mx-auto max-w-[1400px] [&>*]:mx-auto animate-slide-up">
             <Outlet />
           </div>
         </main>

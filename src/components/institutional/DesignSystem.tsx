@@ -159,7 +159,7 @@ export const ViolationBadge: React.FC<ViolationBadgeProps> = ({
       text: "text-[#881337] dark:text-[#fca5a5]",
     },
     blue: {
-      badge: "bg-[#eef5ff] dark:bg-[#202535] text-[#1e40af] dark:text-[#93c5fd] border-[#dbeafe] dark:border-[#2b3a58]",
+      badge: "bg-[#eef5ff] dark:bg-[#282828] text-[#1e40af] dark:text-[#93c5fd] border-[#dbeafe] dark:border-[#383838]",
       text: "text-[#1e3a8a] dark:text-[#93c5fd]",
     },
     gray: {
@@ -375,7 +375,7 @@ export const StatMetricCard: React.FC<StatMetricCardProps> = ({
  */
 interface ResolutionOptionProps {
   title: string;
-  description: string;
+  description?: string;
   selected: boolean;
   onSelect: () => void;
   badge?: string;
@@ -398,7 +398,7 @@ export const ResolutionOption: React.FC<ResolutionOptionProps> = ({
       className={cn(
         "p-4 rounded-[8px] border transition-all cursor-pointer flex items-start gap-3.5",
         selected
-          ? "bg-[#eef4ff] dark:bg-[#242c38] border-[#2563eb] dark:border-[#3b82f6] shadow-xs"
+          ? "bg-[#eef4ff] dark:bg-[#282828] border-[#2563eb] dark:border-[#3b82f6] shadow-xs"
           : "bg-white dark:bg-[#1e1e1e] border-[#dbe3ef] dark:border-[#333333] hover:bg-[#f8fafc] dark:hover:bg-[#262626]",
         disabled && "opacity-60 cursor-not-allowed"
       )}
@@ -409,7 +409,7 @@ export const ResolutionOption: React.FC<ResolutionOptionProps> = ({
           "w-5 h-5 rounded-[4px] border flex items-center justify-center shrink-0 mt-0.5 transition-colors",
           selected
             ? "bg-[#f47b32] border-[#ea6b20] text-white"
-            : "border-[#94a3b8] dark:border-[#475569] bg-white dark:bg-[#181818]"
+            : "border-[#94a3b8] dark:border-[#444444] bg-white dark:bg-[#181818]"
         )}
       >
         {selected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -461,6 +461,9 @@ export const EvidenceCard: React.FC<EvidenceCardProps> = ({
             src={thumbnailUrl}
             alt={fileName}
             className="w-full h-full object-cover"
+            onError={(e) => {
+              (e.target as HTMLImageElement).style.display = 'none';
+            }}
           />
         ) : (
           <div className="text-center p-3">

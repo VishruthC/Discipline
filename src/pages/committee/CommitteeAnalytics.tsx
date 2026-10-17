@@ -8,7 +8,7 @@ export default function CommitteeAnalytics() {
   const { cases, loading } = useCases();
   if (loading) return <DashboardSkeleton />;
 
-  // Aggregate data from cases for demonstration
+  // Aggregate data live from the case records
   
   // 1. Cases by Category
   const categories = cases.reduce((acc, curr) => {

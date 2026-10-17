@@ -154,6 +154,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         if (user.role === 'FACULTY') {
           return `/faculty/reports/${c.id}`;
         }
+        if (user.role === 'HOD') {
+          return `/hod/review/${c.id}`;
+        }
         return `/committee/queue/${c.id}`;
       };
 
@@ -175,21 +178,24 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         });
       }
 
-      if (c.status === 'REPORTED') {
+      if (c.status === 'REPORTED' || c.status === 'HOD_REVIEW') {
         generated.push({
           id: `notif-rep-${c.id}`,
-          title: `New Incident Reported`,
-          message: `${c.reporterName || 'Faculty member'} filed an incident report regarding ${c.categoryName} (${c.severity} severity).`,
-          createdAt: c.createdAt,
+          title: c.status === 'REPORTED' ? 'New Incident Reported' : 'HOD Review Pending',
+          message:
+            c.status === 'REPORTED'
+              ? `${c.reporterName || 'Faculty member'} filed an incident report regarding ${c.categoryName} (${c.severity} severity). Awaiting HOD review.`
+              : `HOD review in progress for Case #${c.id.toUpperCase()} (${c.studentName || 'Student'}) — ${c.categoryName}.`,
+          createdAt: c.status === 'REPORTED' ? c.createdAt : c.updatedAt || c.createdAt,
           category: 'NEW_INCIDENT',
           severity: c.severity === 'CRITICAL' ? 'CRITICAL' : c.severity === 'MAJOR' ? 'HIGH' : 'MEDIUM',
           caseId: c.id,
           studentName: c.studentName,
           reporterName: c.reporterName,
-          targetRoles: ['COMMITTEE', 'ADMIN'],
-          link: getCaseLink(),
+          targetRoles: c.status === 'REPORTED' ? ['HOD', 'ADMIN'] : ['HOD', 'ADMIN', 'COMMITTEE'],
+          link: user.role === 'HOD' ? `/hod/review/${c.id}` : getCaseLink(),
           read: readIds.has(`notif-rep-${c.id}`),
-          requiresAction: true,
+          requiresAction: user.role === 'HOD' || user.role === 'ADMIN',
         });
       }
 
@@ -211,19 +217,24 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       }
 
       if (c.status === 'ACTION_ASSIGNED' && c.disciplinaryAction) {
+        const deadline = c.disciplinaryAction.deadline;
+        const isOverdue = Boolean(deadline) && new Date(deadline!) < new Date();
+
         generated.push({
           id: `notif-act-${c.id}`,
-          title: `Disciplinary Sanction Assigned`,
-          message: `${c.disciplinaryAction.actionTypeName} assigned for ${c.studentName || 'Student'}. Compliance deadline tracking active.`,
+          title: isOverdue ? 'Action Compliance Overdue' : 'Disciplinary Sanction Assigned',
+          message: isOverdue
+            ? `${c.disciplinaryAction.actionTypeName} for ${c.studentName || 'Student'} passed its deadline on ${new Date(deadline!).toLocaleDateString()}. Follow-up required.`
+            : `${c.disciplinaryAction.actionTypeName} assigned for ${c.studentName || 'Student'}. Compliance deadline tracking active.`,
           createdAt: c.disciplinaryAction.createdAt || c.updatedAt,
-          category: 'ACTION_PENDING',
-          severity: 'MEDIUM',
+          category: isOverdue ? 'DEADLINE_OVERDUE' : 'ACTION_PENDING',
+          severity: isOverdue ? 'HIGH' : 'MEDIUM',
           caseId: c.id,
           studentName: c.studentName,
-          targetRoles: ['COMMITTEE', 'ADMIN', 'FACULTY'],
+          targetRoles: ['HOD', 'COMMITTEE', 'ADMIN', 'FACULTY'],
           link: getCaseLink(),
           read: readIds.has(`notif-act-${c.id}`),
-          requiresAction: false,
+          requiresAction: isOverdue,
         });
       }
 
@@ -261,34 +272,6 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         });
       }
     });
-
-    // Realistic institutional live notifications if cases are few
-    if (generated.length < 3) {
-      generated.push({
-        id: 'notif-inst-audit',
-        title: 'Quarterly Disciplinary Record Audit',
-        message: 'Administrative review of active probation terms and completed sanctions is scheduled for this Friday.',
-        createdAt: new Date(Date.now() - 3600000 * 4).toISOString(),
-        category: 'SYSTEM_ALERT',
-        severity: 'LOW',
-        targetRoles: ['ADMIN', 'COMMITTEE'],
-        read: readIds.has('notif-inst-audit'),
-        requiresAction: false,
-      });
-
-      generated.push({
-        id: 'notif-inst-committee',
-        title: 'Discipline Committee Convening',
-        message: 'Upcoming hearing panel quorum confirmed for pending academic integrity dockets.',
-        createdAt: new Date(Date.now() - 3600000 * 18).toISOString(),
-        category: 'HEARING_SCHEDULED',
-        severity: 'MEDIUM',
-        targetRoles: ['COMMITTEE', 'ADMIN'],
-        link: '/committee/queue',
-        read: readIds.has('notif-inst-committee'),
-        requiresAction: true,
-      });
-    }
 
     // Merge with Firestore live notifications
     const mergedMap = new Map<string, AppNotification>();

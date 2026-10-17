@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCases } from '../../hooks/useData';
 import { useAuth } from '../../contexts/AuthContext';
-import { api } from '../../lib/api';
 import { DashboardSkeleton } from './DashboardSkeleton';
+import { CaseDetailsModal } from './CaseDetailsModal';
 import {
   SectionCard,
   SectionHeader,
@@ -11,8 +11,6 @@ import {
   ViolationBadge,
   StatMetricCard,
   AlertBanner,
-  MetadataItem,
-  EvidenceCard,
 } from './DesignSystem';
 import {
   Info,
@@ -26,18 +24,9 @@ import {
   Clock,
   Flame,
   Plus,
-  ArrowRight,
   ShieldAlert,
   UserCheck,
-  RotateCcw,
-  FileText,
-  X,
-  ExternalLink,
-  MapPin,
-  User,
-  GraduationCap,
-  Building,
-  ShieldCheck
+  FileText
 } from 'lucide-react';
 import { Case } from '../../types';
 
@@ -51,27 +40,19 @@ export const InstitutionalOverview: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [summonsDismissed, setSummonsDismissed] = useState<boolean>(false);
   const [page, setPage] = useState<number>(1);
-  const [isSeeding, setIsSeeding] = useState<boolean>(false);
   const [showDismissConfirmModal, setShowDismissConfirmModal] = useState<boolean>(false);
   const [selectedCaseForDetails, setSelectedCaseForDetails] = useState<Case | null>(null);
-  const [previewEvidenceItem, setPreviewEvidenceItem] = useState<{ url: string; name: string } | null>(null);
 
   // Close modals on Escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (previewEvidenceItem) {
-          setPreviewEvidenceItem(null);
-        } else if (selectedCaseForDetails) {
-          setSelectedCaseForDetails(null);
-        } else if (showDismissConfirmModal) {
-          setShowDismissConfirmModal(false);
-        }
+      if (e.key === 'Escape' && showDismissConfirmModal) {
+        setShowDismissConfirmModal(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [previewEvidenceItem, selectedCaseForDetails, showDismissConfirmModal]);
+  }, [showDismissConfirmModal]);
 
   if (loading) {
     return <DashboardSkeleton />;
@@ -122,18 +103,11 @@ export const InstitutionalOverview: React.FC = () => {
       navigate(`/student/cases/${encodedId}`);
     } else if (user?.role === 'FACULTY') {
       navigate(`/faculty/reports/${encodedId}`);
+    } else if (user?.role === 'HOD') {
+      navigate(`/hod/review/${encodedId}`);
     } else {
       navigate(`/committee/queue/${encodedId}`);
     }
-  };
-
-  const handleSeedSampleData = async () => {
-    setIsSeeding(true);
-    await api.seedDatabase();
-    if (refresh) {
-      await refresh();
-    }
-    setIsSeeding(false);
   };
 
   // Real dynamic statistics from database records
@@ -175,7 +149,7 @@ export const InstitutionalOverview: React.FC = () => {
             categoryTag="URGENT CASE"
             refCode={summonsCase.id}
             title={`Urgent Case: ${summonsCase.categoryName || 'Examination Malpractice'}`}
-            description={summonsCase.description || "Hearing scheduled for today. The student and reporting teacher should attend."}
+            description={summonsCase.description}
             secondaryActionLabel="Dismiss"
             onSecondaryAction={() => setShowDismissConfirmModal(true)}
             primaryActionLabel="View Case Details"
@@ -223,7 +197,7 @@ export const InstitutionalOverview: React.FC = () => {
           subtitle="Cases currently in progress"
           subBadge="IN PROGRESS"
           icon={Info}
-          iconBg="bg-[#eef4ff] dark:bg-[#162648]"
+          iconBg="bg-[#eef4ff] dark:bg-[#282828]"
           iconColor="text-[#08215c] dark:text-[#93c5fd]"
         />
 
@@ -398,17 +372,6 @@ export const InstitutionalOverview: React.FC = () => {
                 <span className="text-xs text-[#64748b] dark:text-[#a1a1aa] font-medium">
                   {filteredCases.length} Cases
                 </span>
-                {cases.length === 0 && (
-                  <button
-                    type="button"
-                    disabled={isSeeding}
-                    onClick={handleSeedSampleData}
-                    className="px-2.5 py-1 text-[11px] font-bold rounded-[4px] bg-[#0b2568] dark:bg-[#333333] text-white hover:bg-[#081d52] dark:hover:bg-[#444444] transition-colors flex items-center gap-1"
-                  >
-                    <RotateCcw className={`w-3 h-3 ${isSeeding ? 'animate-spin' : ''}`} />
-                    <span>Add Sample Cases</span>
-                  </button>
-                )}
               </div>
             }
           />
@@ -513,21 +476,13 @@ export const InstitutionalOverview: React.FC = () => {
                     : 'Try adjusting the department or severity filter.'}
                 </p>
                 {cases.length === 0 && (
-                  <div className="pt-2 flex justify-center gap-3">
+                  <div className="pt-2 flex justify-center">
                     <button
                       type="button"
                       onClick={() => navigate('/faculty/report')}
                       className="px-3 py-1.5 text-xs font-bold rounded-[6px] bg-[#08215c] text-white hover:bg-[#061845] transition-colors"
                     >
                       Report Incident
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isSeeding}
-                      onClick={handleSeedSampleData}
-                      className="px-3 py-1.5 text-xs font-bold rounded-[6px] border border-[#dbe3ef] dark:border-[#383838] bg-white dark:bg-[#1f1f1f] text-[#08215c] dark:text-[#d4d4d8] hover:bg-[#f1f5f9] dark:hover:bg-[#282828] transition-colors"
-                    >
-                      {isSeeding ? 'Adding...' : 'Add Sample Cases'}
                     </button>
                   </div>
                 )}
@@ -702,278 +657,9 @@ export const InstitutionalOverview: React.FC = () => {
         </div>
       )}
 
-      {/* EVIDENCE PREVIEW MODAL */}
-      {previewEvidenceItem && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-200"
-          onClick={() => setPreviewEvidenceItem(null)}
-        >
-          <div
-            className="bg-white dark:bg-[#181818] border border-[#dbe3ef] dark:border-[#383838] rounded-[10px] shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden text-[#08215c] dark:text-[#f1f5f9]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#e2e8f0] dark:border-[#2a2a2a] bg-[#f8fafc] dark:bg-[#202020]">
-              <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-[#2563eb]" />
-                <span className="text-xs font-bold truncate max-w-sm">
-                  {previewEvidenceItem.name}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreviewEvidenceItem(null)}
-                className="p-1 rounded text-[#64748b] hover:text-[#08215c] dark:text-[#a1a1aa] dark:hover:text-white"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-4 flex items-center justify-center overflow-auto bg-slate-900/5 dark:bg-black/40 min-h-[250px]">
-              <img
-                src={previewEvidenceItem.url}
-                alt={previewEvidenceItem.name}
-                className="max-h-[60vh] max-w-full object-contain rounded border border-slate-200 dark:border-zinc-700 shadow-sm"
-                onError={(e) => {
-                  // Fallback if image fails to render
-                  (e.target as HTMLImageElement).style.display = 'none';
-                }}
-              />
-            </div>
-            <div className="flex items-center justify-between px-5 py-3 border-t border-[#e2e8f0] dark:border-[#2a2a2a] bg-[#f8fafc] dark:bg-[#202020] text-xs">
-              <span className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">Verified Document Artifact</span>
-              <button
-                type="button"
-                onClick={() => setPreviewEvidenceItem(null)}
-                className="px-3 py-1.5 rounded-[6px] bg-[#08215c] dark:bg-[#333333] text-white font-medium hover:bg-[#061845]"
-              >
-                Close Preview
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* CASE DETAILS MODAL */}
+      {/* CASE DETAILS DIALOG (shared) */}
       {selectedCaseForDetails && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
-          onClick={() => setSelectedCaseForDetails(null)}
-        >
-          <div
-            className="bg-white dark:bg-[#181818] border border-[#dbe3ef] dark:border-[#383838] rounded-[8px] shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden text-[#08215c] dark:text-[#f1f5f9]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[#e2e8f0] dark:border-[#2a2a2a] bg-[#f8fafc] dark:bg-[#202020]">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-[6px] bg-[#08215c] text-white flex items-center justify-center font-bold text-xs">
-                  {selectedCaseForDetails.studentName
-                    ? selectedCaseForDetails.studentName.split(' ').map((n) => n[0]).slice(0, 2).join('')
-                    : 'ST'}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-sm font-bold text-[#08215c] dark:text-[#f1f5f9]">
-                      Case Details - #{selectedCaseForDetails.id}
-                    </h2>
-                    <StatusBadge
-                      variant={
-                        selectedCaseForDetails.status === 'RESOLVED'
-                          ? 'verified'
-                          : selectedCaseForDetails.status === 'STUDENT_RESPONSE_SUBMITTED' ||
-                            selectedCaseForDetails.status === 'COMMITTEE_REVIEW'
-                          ? 'urgent'
-                          : 'watchlist'
-                      }
-                    >
-                      {selectedCaseForDetails.status.replace(/_/g, ' ')}
-                    </StatusBadge>
-                  </div>
-                  <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8] font-medium">
-                    Reported on {selectedCaseForDetails.createdAt ? new Date(selectedCaseForDetails.createdAt).toLocaleString() : 'Recent'}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedCaseForDetails(null)}
-                className="p-1.5 rounded-[6px] text-[#64748b] hover:text-[#08215c] dark:text-[#a1a1aa] dark:hover:text-white hover:bg-[#e2e8f0] dark:hover:bg-[#2e2e2e] transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-6 overflow-y-auto space-y-6 text-xs leading-relaxed">
-              {/* Top Details Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-[#f8fafc] dark:bg-[#282828] p-4 rounded-[6px] border border-[#e2e8f0] dark:border-[#383838]">
-                <MetadataItem
-                  icon={User}
-                  label="Student"
-                  value={selectedCaseForDetails.studentName}
-                />
-                <MetadataItem
-                  icon={GraduationCap}
-                  label="USN"
-                  value={selectedCaseForDetails.usn || selectedCaseForDetails.studentId || 'N/A'}
-                />
-                <MetadataItem
-                  icon={Building}
-                  label="Department & Semester"
-                  value={`${selectedCaseForDetails.department || 'N/A'} - ${selectedCaseForDetails.semester || 'N/A'}`}
-                />
-                <MetadataItem
-                  icon={UserCheck}
-                  label="Reported By"
-                  value={selectedCaseForDetails.reporterName || 'Faculty'}
-                />
-              </div>
-
-              {/* Hearing Schedule Info if present */}
-              {selectedCaseForDetails.hearingScheduled && (
-                <div className="p-3.5 rounded-[6px] bg-[#fff1e7] dark:bg-[#381c0d]/30 border border-[#fed7aa] dark:border-[#7c2d12] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-2.5">
-                    <Scale className="w-4 h-4 text-[#f47b32] shrink-0" />
-                    <div>
-                      <span className="font-bold text-[#08215c] dark:text-[#fed7aa]">Scheduled Hearing Session:</span>{' '}
-                      <span className="text-[#334155] dark:text-[#cbd5e1]">{selectedCaseForDetails.hearingScheduled}</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3 text-[11px] font-semibold text-[#f47b32]">
-                    <span>Room: {selectedCaseForDetails.hearingRoom || 'Committee Chamber'}</span>
-                  </div>
-                </div>
-              )}
-
-              {/* Classification & Location */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-4 rounded-[6px] border border-[#e2e8f0] dark:border-[#383838] bg-white dark:bg-[#181818] space-y-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#64748b] dark:text-[#94a3b8]">
-                    Violation Type
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <ViolationBadge
-                      label={selectedCaseForDetails.violationClass || selectedCaseForDetails.categoryName}
-                      tone={selectedCaseForDetails.violationTone || (selectedCaseForDetails.severity === 'CRITICAL' ? 'red' : 'blue')}
-                    />
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded border border-[#e2e8f0] dark:border-[#383838] bg-[#f8fafc] dark:bg-[#202020] text-[#08215c] dark:text-[#93c5fd]">
-                      {selectedCaseForDetails.severity} SEVERITY
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-[6px] border border-[#e2e8f0] dark:border-[#383838] bg-white dark:bg-[#181818] space-y-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#64748b] dark:text-[#94a3b8]">
-                    Location
-                  </span>
-                  <div className="flex items-center gap-2 text-xs font-semibold text-[#08215c] dark:text-[#f1f5f9]">
-                    <MapPin className="w-3.5 h-3.5 text-[#2563eb] shrink-0" />
-                    <span>{selectedCaseForDetails.locationDetail || selectedCaseForDetails.location || 'Campus'}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Incident Narrative */}
-              <div className="space-y-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#08215c] dark:text-[#f1f5f9] flex items-center gap-2">
-                  <FileText className="w-3.5 h-3.5 text-[#2563eb]" />
-                  <span>Incident Description</span>
-                </h3>
-                <div className="p-4 rounded-[6px] bg-[#f8fafc] dark:bg-[#202020] border border-[#e2e8f0] dark:border-[#2a2a2a] text-[#334155] dark:text-[#cbd5e1] leading-relaxed whitespace-pre-wrap font-mono text-[11px]">
-                  {selectedCaseForDetails.description || 'No description provided.'}
-                </div>
-              </div>
-
-              {/* Evidence Items */}
-              {selectedCaseForDetails.evidence && selectedCaseForDetails.evidence.length > 0 && (
-                <div className="space-y-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#08215c] dark:text-[#f1f5f9] flex items-center gap-2">
-                    <ShieldAlert className="w-3.5 h-3.5 text-[#2563eb]" />
-                    <span>Attached Evidence ({selectedCaseForDetails.evidence.length})</span>
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {selectedCaseForDetails.evidence.map((ev) => (
-                      <EvidenceCard
-                        key={ev.id}
-                        fileName={ev.fileName || 'Evidence-Document.pdf'}
-                        thumbnailUrl={ev.fileUrl}
-                        verified={true}
-                        onView={() => setPreviewEvidenceItem({ url: ev.fileUrl, name: ev.fileName || 'Evidence-Document' })}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Student Response Section */}
-              {selectedCaseForDetails.studentResponse ? (
-                <div className="space-y-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#08215c] dark:text-[#f1f5f9] flex items-center gap-2">
-                    <User className="w-3.5 h-3.5 text-[#087a69]" />
-                    <span>Student's Explanation</span>
-                  </h3>
-                  <div className="p-4 rounded-[6px] bg-[#edfdf7]/40 dark:bg-[#064e3b]/20 border border-[#bbf7d0] dark:border-[#065f46] text-[#065f46] dark:text-[#a7f3d0]">
-                    <p className="font-semibold text-xs leading-relaxed">
-                      "{selectedCaseForDetails.studentResponse.explanation}"
-                    </p>
-                    <p className="text-[10px] text-[#087a69] dark:text-[#34d399] mt-2 font-medium">
-                      Submitted on {selectedCaseForDetails.studentResponse.submittedAt ? new Date(selectedCaseForDetails.studentResponse.submittedAt).toLocaleString() : 'Recorded'}
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div className="p-3 bg-[#f8fafc] dark:bg-[#202020] rounded-[6px] border border-[#e2e8f0] dark:border-[#2e2e2e] text-[11px] text-[#64748b] dark:text-[#94a3b8] flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-[#d97706] shrink-0" />
-                  <span>The student has not submitted a response yet.</span>
-                </div>
-              )}
-
-              {/* Disciplinary Action Resolution */}
-              {selectedCaseForDetails.disciplinaryAction && (
-                <div className="space-y-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#08215c] dark:text-[#f1f5f9] flex items-center gap-2">
-                    <Scale className="w-3.5 h-3.5 text-[#08215c] dark:text-[#93c5fd]" />
-                    <span>Action Taken & Decision</span>
-                  </h3>
-                  <div className="p-4 rounded-[6px] bg-[#eff6ff] dark:bg-[#1e293b]/40 border border-[#bfdbfe] dark:border-[#1e3a8a] text-[#1e40af] dark:text-[#93c5fd] space-y-1">
-                    <p className="font-bold text-xs">{selectedCaseForDetails.disciplinaryAction.actionTypeName}</p>
-                    <p className="text-xs leading-relaxed text-[#1e3a8a] dark:text-[#cbd5e1]">{selectedCaseForDetails.disciplinaryAction.remarks}</p>
-                    <p className="text-[10px] text-[#3b82f6] dark:text-[#60a5fa] font-medium pt-1">
-                      Assigned by {selectedCaseForDetails.disciplinaryAction.assignedBy} &middot; {selectedCaseForDetails.disciplinaryAction.createdAt ? new Date(selectedCaseForDetails.disciplinaryAction.createdAt).toLocaleDateString() : 'Recorded'}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="flex items-center justify-between px-6 py-3.5 border-t border-[#e2e8f0] dark:border-[#2a2a2a] bg-[#f8fafc] dark:bg-[#202020]">
-              <button
-                type="button"
-                onClick={() => setSelectedCaseForDetails(null)}
-                className="px-4 py-2 text-xs font-semibold rounded-[6px] border border-[#dbe3ef] dark:border-[#383838] bg-white dark:bg-[#181818] text-[#475569] dark:text-[#d4d4d8] hover:bg-[#f1f5f9] dark:hover:bg-[#282828] transition-colors cursor-pointer"
-              >
-                Close
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const target = selectedCaseForDetails;
-                  setSelectedCaseForDetails(null);
-                  handleNavigateToFullReview(target);
-                }}
-                className="px-4 py-2 text-xs font-bold rounded-[6px] bg-[#08215c] dark:bg-[#333333] text-white hover:bg-[#061845] dark:hover:bg-[#444444] transition-colors flex items-center gap-2 cursor-pointer"
-              >
-                <span>Open Full Review</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        </div>
+        <CaseDetailsModal caseData={selectedCaseForDetails} onClose={() => setSelectedCaseForDetails(null)} />
       )}
     </div>
   );

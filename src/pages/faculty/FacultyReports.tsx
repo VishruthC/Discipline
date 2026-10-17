@@ -12,8 +12,10 @@ import { DashboardSkeleton } from '../../components/institutional/DashboardSkele
 const getStatusBadge = (status: CaseStatus) => {
   switch (status) {
     case 'REPORTED':
+    case 'HOD_REVIEW':
+      return <Badge variant="secondary">Under HOD Review</Badge>;
     case 'AWAITING_STUDENT_RESPONSE':
-      return <Badge variant="warning">Action Required (Student)</Badge>;
+      return <Badge variant="warning">Awaiting Student</Badge>;
     case 'STUDENT_RESPONSE_SUBMITTED':
     case 'COMMITTEE_REVIEW':
       return <Badge variant="info">Under Review</Badge>;
@@ -32,7 +34,7 @@ export default function FacultyReports() {
   if (loading) return <DashboardSkeleton />;
 
   
-  const reports = cases.filter(c => c.reportedBy === user?.id || c.reportedBy === 'fac-001'); 
+  const reports = cases.filter(c => c.reportedBy === user?.id);
   
   const filteredReports = reports.filter(c => 
     c.studentName?.toLowerCase().includes(searchTerm.toLowerCase()) ||

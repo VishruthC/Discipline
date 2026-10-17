@@ -16,15 +16,31 @@ const getRoleBadge = (role: UserRole | string) => {
   switch (r) {
     case 'ADMIN':
       return <Badge variant="destructive">Admin</Badge>;
+    case 'PRINCIPAL':
+      return <Badge variant="destructive">Principal</Badge>;
     case 'COMMITTEE':
       return <Badge variant="warning">Committee</Badge>;
+    case 'HOD':
+      return <Badge variant="warning">HOD</Badge>;
     case 'FACULTY':
       return <Badge variant="info">Faculty</Badge>;
+    case 'COUNSELLOR':
+      return <Badge variant="info">Counsellor</Badge>;
     case 'STUDENT':
       return <Badge variant="secondary">Student</Badge>;
     default:
       return <Badge>{role}</Badge>;
   }
+};
+
+// Modal portal container - renders modals at document body level.
+// Defined at MODULE scope on purpose: a component defined inside the render
+// body gets a new function identity on every render, so React would unmount
+// and remount the entire modal on each keystroke — losing input focus and
+// replaying the entrance animation.
+const ModalPortal = ({ isOpen, children }: { isOpen: boolean; children: React.ReactNode }) => {
+  if (!isOpen) return null;
+  return createPortal(children, document.body);
 };
 
 export default function AdminUsers() {
@@ -46,15 +62,14 @@ export default function AdminUsers() {
     identifier: '',
     fullName: '',
     email: '',
-    role: 'STUDENT' as UserRole
+    role: 'STUDENT' as UserRole,
+    section: '',
+    classTeacher: '',
+    contact: '',
+    parentName: '',
+    parentContact: '',
+    status: 'ACTIVE'
   });
-  
-
-  // Modal portal container - renders modals at document body level
-  const ModalPortal = ({ isOpen, children }: { isOpen: boolean; children: React.ReactNode }) => {
-    if (!isOpen) return null;
-    return createPortal(children, document.body);
-  };
 
   if (loading) {
     return <DashboardSkeleton />;
@@ -76,7 +91,7 @@ export default function AdminUsers() {
   });
 
   const openAddModal = () => {
-    setFormData({ id: '', identifier: '', fullName: '', email: '', role: 'STUDENT' });
+    setFormData({ id: '', identifier: '', fullName: '', email: '', role: 'STUDENT', section: '', classTeacher: '', contact: '', parentName: '', parentContact: '', status: 'ACTIVE' });
     setFormError(null);
     setIsAddModalOpen(true);
   };
@@ -87,7 +102,13 @@ export default function AdminUsers() {
       identifier: user.identifier || '',
       fullName: user.fullName || '',
       email: user.email || '',
-      role: ((user.role || 'STUDENT').toUpperCase() as UserRole)
+      role: ((user.role || 'STUDENT').toUpperCase() as UserRole),
+      section: user.section || '',
+      classTeacher: user.classTeacher || '',
+      contact: user.contact || '',
+      parentName: user.parentName || '',
+      parentContact: user.parentContact || '',
+      status: user.status || 'ACTIVE'
     });
     setFormError(null);
     setIsEditModalOpen(true);
@@ -132,7 +153,13 @@ export default function AdminUsers() {
           email: trimmedEmail,
           fullName: trimmedName,
           identifier: trimmedId || undefined,
-          role: roleUpper
+          role: roleUpper,
+          section: formData.section,
+          classTeacher: formData.classTeacher,
+          contact: formData.contact,
+          parentName: formData.parentName,
+          parentContact: formData.parentContact,
+          status: formData.status as User['status']
         });
         setActionNotice({ type: 'success', message: `User "${trimmedName}" updated successfully.` });
         setIsEditModalOpen(false);
@@ -142,7 +169,13 @@ export default function AdminUsers() {
           email: trimmedEmail,
           fullName: trimmedName,
           identifier: trimmedId || undefined,
-          role: roleUpper
+          role: roleUpper,
+          section: formData.section,
+          classTeacher: formData.classTeacher,
+          contact: formData.contact,
+          parentName: formData.parentName,
+          parentContact: formData.parentContact,
+          status: formData.status as User['status']
         });
         setActionNotice({ type: 'success', message: `User "${trimmedName}" added successfully to the registry.` });
         setIsAddModalOpen(false);
@@ -321,7 +354,7 @@ export default function AdminUsers() {
                 <TableRow key={user.id} className="hover:bg-[#f8fafc] dark:hover:bg-[#252525] border-b-[#dbe3ef] dark:border-b-[#2e2e2e]">
                   <TableCell className="font-mono text-xs font-semibold text-[#08215c] dark:text-[#93c5fd]">
                     {user.identifier ? (
-                      <span className="bg-[#eef4ff] dark:bg-[#162648] px-2 py-0.5 rounded border border-[#d6e3f8] dark:border-[#1e3a8a]">
+                      <span className="bg-[#eef4ff] dark:bg-[#282828] px-2 py-0.5 rounded border border-[#d6e3f8] dark:border-[#383838]">
                         {user.identifier}
                       </span>
                     ) : (
@@ -418,7 +451,7 @@ export default function AdminUsers() {
                 <label className="block text-xs font-bold text-[#08215c] dark:text-[#cbd5e1] uppercase tracking-wider mb-1.5">
                   Institutional Role <span className="text-red-500">*</span>
                 </label>
-                <select 
+                <select
                   className="w-full rounded-lg border border-[#dbe3ef] dark:border-[#383838] bg-white dark:bg-[#252525] text-[#08215c] dark:text-[#f1f5f9] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0b2568] dark:focus:ring-[#60a5fa] font-medium"
                   value={formData.role}
                   onChange={(e) => setFormData({...formData, role: e.target.value as UserRole})}
@@ -426,6 +459,9 @@ export default function AdminUsers() {
                 >
                   <option value="STUDENT">Student (Respondent / Enrolled)</option>
                   <option value="FACULTY">Faculty (Proctor / Instructor)</option>
+                  <option value="HOD">Head of Department (HOD)</option>
+                  <option value="PRINCIPAL">Principal (Monitoring)</option>
+                  <option value="COUNSELLOR">Student Counsellor</option>
                   <option value="COMMITTEE">Committee Member (Ethics Board)</option>
                   <option value="ADMIN">Administrator (Central Registry)</option>
                 </select>
@@ -438,6 +474,12 @@ export default function AdminUsers() {
                     ? 'USN / Student ID'
                     : formData.role === 'FACULTY'
                     ? 'Faculty ID'
+                    : formData.role === 'HOD'
+                    ? 'HOD ID'
+                    : formData.role === 'PRINCIPAL'
+                    ? 'Principal ID'
+                    : formData.role === 'COUNSELLOR'
+                    ? 'Counsellor ID'
                     : formData.role === 'COMMITTEE'
                     ? 'Committee Member Code'
                     : 'Administrator ID'}
@@ -450,7 +492,7 @@ export default function AdminUsers() {
                   onChange={(e) => setFormData({...formData, identifier: e.target.value})}
                   placeholder={
                     formData.role === 'STUDENT' 
-                      ? "e.g. 2023-BCA-084 or U03ZX24S0003" 
+                      ? "Enter student USN / roll number"
                       : formData.role === 'FACULTY' 
                       ? "e.g. FAC-001" 
                       : "e.g. COM-001 (Optional)"
@@ -474,7 +516,7 @@ export default function AdminUsers() {
                   required
                   value={formData.fullName}
                   onChange={(e) => setFormData({...formData, fullName: e.target.value})}
-                  placeholder="e.g. Julian Vance Montgomery"
+                  placeholder="Full name as per college records"
                   disabled={isSaving}
                   className="bg-white dark:bg-[#252525] border-[#dbe3ef] dark:border-[#383838] text-[#08215c] dark:text-[#f1f5f9] text-sm"
                 />
@@ -490,7 +532,7 @@ export default function AdminUsers() {
                   type="email"
                   value={formData.email}
                   onChange={(e) => setFormData({...formData, email: e.target.value})}
-                  placeholder="name@university.edu"
+                  placeholder="Enter email address"
                   disabled={isSaving}
                   className="bg-white dark:bg-[#252525] border-[#dbe3ef] dark:border-[#383838] text-[#08215c] dark:text-[#f1f5f9] text-sm font-mono"
                 />
@@ -498,6 +540,103 @@ export default function AdminUsers() {
                   Must match the user's institutional Google account for Single Sign-On.
                 </p>
               </div>
+
+              {/* Student & Parent Record (Requirement 3A) — only for students */}
+              {formData.role === 'STUDENT' && (
+                <div className="pt-3 border-t border-[#dbe3ef] dark:border-[#333333] space-y-4">
+                  <div>
+                    <h3 className="text-xs font-bold text-[#08215c] dark:text-[#f1f5f9] uppercase tracking-wider">
+                      Student & Parent Record
+                    </h3>
+                    <p className="text-[11px] text-[#556987] dark:text-[#94a3b8] mt-0.5">
+                      Class assignment and parent contact details for notification delivery.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-[#08215c] dark:text-[#cbd5e1] uppercase tracking-wider mb-1.5">
+                        Section
+                      </label>
+                      <Input
+                        value={formData.section}
+                        onChange={(e) => setFormData({...formData, section: e.target.value})}
+                        placeholder="e.g. A"
+                        disabled={isSaving}
+                        className="bg-white dark:bg-[#252525] border-[#dbe3ef] dark:border-[#383838] text-[#08215c] dark:text-[#f1f5f9] text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-[#08215c] dark:text-[#cbd5e1] uppercase tracking-wider mb-1.5">
+                        Class Teacher
+                      </label>
+                      <Input
+                        value={formData.classTeacher}
+                        onChange={(e) => setFormData({...formData, classTeacher: e.target.value})}
+                        placeholder="e.g. Prof. K. Venkatesh"
+                        disabled={isSaving}
+                        className="bg-white dark:bg-[#252525] border-[#dbe3ef] dark:border-[#383838] text-[#08215c] dark:text-[#f1f5f9] text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-[#08215c] dark:text-[#cbd5e1] uppercase tracking-wider mb-1.5">
+                        Student Contact
+                      </label>
+                      <Input
+                        value={formData.contact}
+                        onChange={(e) => setFormData({...formData, contact: e.target.value})}
+                        placeholder="+91 phone or email"
+                        disabled={isSaving}
+                        className="bg-white dark:bg-[#252525] border-[#dbe3ef] dark:border-[#383838] text-[#08215c] dark:text-[#f1f5f9] text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-[#08215c] dark:text-[#cbd5e1] uppercase tracking-wider mb-1.5">
+                        Enrollment Status
+                      </label>
+                      <select
+                        value={formData.status}
+                        onChange={(e) => setFormData({...formData, status: e.target.value})}
+                        disabled={isSaving}
+                        className="w-full rounded-lg border border-[#dbe3ef] dark:border-[#383838] bg-white dark:bg-[#252525] text-[#08215c] dark:text-[#f1f5f9] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#0b2568] dark:focus:ring-[#60a5fa] font-medium"
+                      >
+                        <option value="ACTIVE">Active</option>
+                        <option value="ON_LEAVE">On Leave</option>
+                        <option value="GRADUATED">Graduated</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-[#08215c] dark:text-[#cbd5e1] uppercase tracking-wider mb-1.5">
+                        Parent Name
+                      </label>
+                      <Input
+                        value={formData.parentName}
+                        onChange={(e) => setFormData({...formData, parentName: e.target.value})}
+                        placeholder="Full name as per college records"
+                        disabled={isSaving}
+                        className="bg-white dark:bg-[#252525] border-[#dbe3ef] dark:border-[#383838] text-[#08215c] dark:text-[#f1f5f9] text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-[#08215c] dark:text-[#cbd5e1] uppercase tracking-wider mb-1.5">
+                        Parent Contact
+                      </label>
+                      <Input
+                        value={formData.parentContact}
+                        onChange={(e) => setFormData({...formData, parentContact: e.target.value})}
+                        placeholder="+91 phone or email"
+                        disabled={isSaving}
+                        className="bg-white dark:bg-[#252525] border-[#dbe3ef] dark:border-[#383838] text-[#08215c] dark:text-[#f1f5f9] text-sm"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Action Buttons */}
               <div className="pt-3 border-t border-[#dbe3ef] dark:border-[#333333] flex justify-end gap-2.5">

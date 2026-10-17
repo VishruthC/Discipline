@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { useCases } from '../../hooks/useData';
-import { mockActionTypes } from '../../lib/mockData';
+import { useCases, useActionTypes } from '../../hooks/useData';
+import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../lib/api';
 import { DashboardSkeleton } from '../../components/institutional/DashboardSkeleton';
 import {
@@ -27,7 +27,6 @@ import {
   Clock,
   Send,
   Building,
-  Radio,
   FileCheck
 } from 'lucide-react';
 import { CaseStatus } from '../../types';
@@ -36,12 +35,26 @@ export default function CommitteeCaseReview() {
   const params = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { cases, loading, refresh } = useCases();
+  const { actionTypes } = useActionTypes();
 
-  const [selectedActionId, setSelectedActionId] = useState<string>('act-type-1');
+  // Admins reach this page via /admin/cases/* — keep their navigation inside the admin section
+  const isAdminView = user?.role === 'ADMIN';
+  const backPath = isAdminView ? '/admin/cases' : '/committee/queue';
+  const dashboardPath = isAdminView ? '/admin/dashboard' : '/committee/dashboard';
+
+  const [selectedActionId, setSelectedActionId] = useState<string>('');
   const [committeeRemarks, setCommitteeRemarks] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [selectedEvidenceUrl, setSelectedEvidenceUrl] = useState<string | null>(null);
+
+  // Default to the first configured action type once taxonomy loads
+  useEffect(() => {
+    if (actionTypes.length > 0 && !actionTypes.some((a) => a.id === selectedActionId)) {
+      setSelectedActionId(actionTypes[0].id);
+    }
+  }, [actionTypes, selectedActionId]);
 
   if (loading) {
     return <DashboardSkeleton />;
@@ -59,7 +72,7 @@ export default function CommitteeCaseReview() {
         <p className="text-sm font-bold text-[#08215c] dark:text-[#f1f5f9]">Case not found.</p>
         <button
           type="button"
-          onClick={() => navigate('/committee/dashboard')}
+          onClick={() => navigate(dashboardPath)}
           className="text-xs font-bold text-[#2563eb] dark:text-[#93c5fd] hover:underline"
         >
           Return to Dashboard
@@ -71,8 +84,10 @@ export default function CommitteeCaseReview() {
   const isResolved = caseData.status === 'RESOLVED';
 
   const handleExecuteResolution = async () => {
+    const selectedAction = actionTypes.find((a) => a.id === selectedActionId);
+    if (!selectedAction) return;
+
     setIsSubmitting(true);
-    const selectedAction = mockActionTypes.find((a) => a.id === selectedActionId);
 
     try {
       await api.updateCase(caseData.id, {
@@ -81,10 +96,10 @@ export default function CommitteeCaseReview() {
         disciplinaryAction: {
           id: `act-${Date.now()}`,
           caseId: caseData.id,
-          actionTypeId: selectedActionId,
-          actionTypeName: selectedAction?.name || 'Action Taken',
+          actionTypeId: selectedAction.id,
+          actionTypeName: selectedAction.name,
           remarks: committeeRemarks.trim() || 'Discipline committee finalized the decision.',
-          assignedBy: 'Discipline Committee',
+          assignedBy: user?.fullName || user?.email || 'Discipline Committee',
           createdAt: new Date().toISOString(),
         }
       });
@@ -96,7 +111,7 @@ export default function CommitteeCaseReview() {
     }
 
     setIsSubmitting(false);
-    navigate('/committee/queue');
+    navigate(backPath);
   };
 
   const getStatusBadge = (status: CaseStatus) => {
@@ -104,6 +119,8 @@ export default function CommitteeCaseReview() {
       case 'REPORTED':
       case 'AWAITING_STUDENT_RESPONSE':
         return <StatusBadge variant="watchlist">AWAITING STUDENT</StatusBadge>;
+      case 'HOD_REVIEW':
+        return <StatusBadge variant="pending">HOD REVIEW</StatusBadge>;
       case 'STUDENT_RESPONSE_SUBMITTED':
       case 'COMMITTEE_REVIEW':
         return <StatusBadge variant="urgent">READY FOR REVIEW</StatusBadge>;
@@ -120,17 +137,17 @@ export default function CommitteeCaseReview() {
       <div className="space-y-3">
         <button
           type="button"
-          onClick={() => navigate('/committee/dashboard')}
+          onClick={() => navigate(dashboardPath)}
           className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0b2568] dark:text-[#93c5fd] hover:text-[#2563eb] dark:hover:text-[#60a5fa] transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Cases</span>
         </button>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#dbe3ef] dark:border-[#1e2c4a] pb-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#dbe3ef] dark:border-[#333333] pb-4">
           <div>
             <div className="flex items-center gap-2 flex-wrap mb-1">
-              <span className="text-xs font-bold text-[#08215c] dark:text-[#93c5fd] bg-[#eef4ff] dark:bg-[#162648] px-2 py-0.5 rounded border border-[#d6e3f8] dark:border-[#1e3a8a]">
+              <span className="text-xs font-bold text-[#08215c] dark:text-[#93c5fd] bg-[#eef4ff] dark:bg-[#282828] px-2 py-0.5 rounded border border-[#d6e3f8] dark:border-[#383838]">
                 CASE #{caseData.id}
               </span>
               {getStatusBadge(caseData.status)}
@@ -175,7 +192,7 @@ export default function CommitteeCaseReview() {
           icon={FileText}
           title="Incident Details"
           badge={
-            <span className="text-[10px] font-semibold text-[#08215c] dark:text-[#93c5fd] bg-[#eef4ff] dark:bg-[#162648] px-2 py-0.5 rounded border border-[#d6e3f8] dark:border-[#1e3a8a]">
+            <span className="text-[10px] font-semibold text-[#08215c] dark:text-[#93c5fd] bg-[#eef4ff] dark:bg-[#282828] px-2 py-0.5 rounded border border-[#d6e3f8] dark:border-[#383838]">
               DETAILS
             </span>
           }
@@ -183,7 +200,7 @@ export default function CommitteeCaseReview() {
 
         <div className="p-5 space-y-5">
           {/* Metadata 2-Column Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-[8px] bg-[#f8fafc] dark:bg-[#0c1424] border border-[#edf2f9] dark:border-[#1e2c4a]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 p-4 rounded-[8px] bg-[#f8fafc] dark:bg-[#282828] border border-[#edf2f9] dark:border-[#333333]">
             <MetadataItem
               label="STUDENT USN"
               value={caseData.usn || caseData.studentId}
@@ -191,12 +208,12 @@ export default function CommitteeCaseReview() {
             />
             <MetadataItem
               label="DEPARTMENT & SEMESTER"
-              value={`${caseData.department || 'General'} (${caseData.semester || 'Term 2'})`}
+              value={`${caseData.department || 'General'}${caseData.semester ? ` (${caseData.semester})` : ''}`}
               icon={Building}
             />
             <MetadataItem
               label="LOCATION"
-              value={caseData.locationDetail || caseData.location || 'Campus Quad'}
+              value={caseData.locationDetail || caseData.location || 'Not specified'}
               icon={MapPin}
             />
             <MetadataItem
@@ -211,10 +228,32 @@ export default function CommitteeCaseReview() {
             <span className="text-[10px] font-bold text-[#64748b] dark:text-[#94a3b8] tracking-wider uppercase">
               Teacher's Incident Report
             </span>
-            <div className="p-4 rounded-[8px] bg-white dark:bg-[#0c1424] border border-[#dbe3ef] dark:border-[#1e2c4a] text-xs text-[#08215c] dark:text-[#cbd5e1] leading-relaxed">
+            <div className="p-4 rounded-[8px] bg-white dark:bg-[#282828] border border-[#dbe3ef] dark:border-[#333333] text-xs text-[#08215c] dark:text-[#cbd5e1] leading-relaxed">
               {caseData.description}
             </div>
           </div>
+
+          {/* Witness & report remarks (if recorded) */}
+          {(caseData.witness || caseData.remarks) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {caseData.witness && (
+                <div className="p-3 rounded-[8px] bg-[#f8fafc] dark:bg-[#282828] border border-[#dbe3ef] dark:border-[#333333] text-xs">
+                  <span className="text-[10px] font-bold text-[#64748b] dark:text-[#94a3b8] tracking-wider uppercase block mb-0.5">
+                    Witness
+                  </span>
+                  <span className="text-[#08215c] dark:text-[#f1f5f9] font-medium">{caseData.witness}</span>
+                </div>
+              )}
+              {caseData.remarks && (
+                <div className="p-3 rounded-[8px] bg-[#f8fafc] dark:bg-[#282828] border border-[#dbe3ef] dark:border-[#333333] text-xs">
+                  <span className="text-[10px] font-bold text-[#64748b] dark:text-[#94a3b8] tracking-wider uppercase block mb-0.5">
+                    Report Remarks
+                  </span>
+                  <span className="text-[#08215c] dark:text-[#f1f5f9]">{caseData.remarks}</span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </SectionCard>
 
@@ -235,10 +274,9 @@ export default function CommitteeCaseReview() {
               <EvidenceCard
                 key={ev.id}
                 fileName={ev.fileName}
-                fileSize="1.4 MB"
                 thumbnailUrl={ev.fileUrl.startsWith('http') ? ev.fileUrl : undefined}
-                verified={true}
-                onView={() => setSelectedEvidenceUrl(ev.fileUrl)}
+                verified={Boolean(ev.fileUrl)}
+                onView={ev.fileUrl ? () => setSelectedEvidenceUrl(ev.fileUrl) : undefined}
               />
             ))}
           </div>
@@ -251,33 +289,45 @@ export default function CommitteeCaseReview() {
           icon={Scale}
           title="Hearing & Student Explanation"
           badge={
-            <StatusBadge variant="room">
-              {caseData.hearingRoom || 'ROOM C-2'}
-            </StatusBadge>
+            caseData.hearingRoom ? (
+              <StatusBadge variant="room">
+                {caseData.hearingRoom}
+              </StatusBadge>
+            ) : undefined
           }
         />
 
         <div className="p-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-[8px] bg-[#f0f4fd] dark:bg-[#162648] border border-[#d6e3f8] dark:border-[#1e3a8a] text-xs">
-            <div>
-              <span className="text-[10px] font-bold uppercase text-[#556987] dark:text-[#94a3b8] block">Hearing Time</span>
-              <span className="font-bold text-[#08215c] dark:text-[#f1f5f9] mt-0.5 block">
-                {caseData.hearingScheduled || '3:30 PM - 4:15 PM'}
-              </span>
+          {/* Hearing metadata — only when a hearing has actually been scheduled */}
+          {caseData.hearingScheduled ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-[8px] bg-[#f0f4fd] dark:bg-[#282828] border border-[#d6e3f8] dark:border-[#383838] text-xs">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-[#556987] dark:text-[#94a3b8] block">Hearing Time</span>
+                <span className="font-bold text-[#08215c] dark:text-[#f1f5f9] mt-0.5 block">
+                  {caseData.hearingScheduled}
+                </span>
+              </div>
+              {caseData.hearingOfficer && (
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-[#556987] dark:text-[#94a3b8] block">Committee Reviewer</span>
+                  <span className="font-semibold text-[#08215c] dark:text-[#cbd5e1] mt-0.5 block truncate">
+                    {caseData.hearingOfficer}
+                  </span>
+                </div>
+              )}
+              <div>
+                <span className="text-[10px] font-bold uppercase text-[#556987] dark:text-[#94a3b8] block">Session Status</span>
+                <span className="font-bold text-[#087a69] dark:text-emerald-400 mt-0.5 block">
+                  HEARING SCHEDULED
+                </span>
+              </div>
             </div>
-            <div>
-              <span className="text-[10px] font-bold uppercase text-[#556987] dark:text-[#94a3b8] block">Committee Reviewer</span>
-              <span className="font-semibold text-[#08215c] dark:text-[#cbd5e1] mt-0.5 block truncate">
-                {caseData.hearingOfficer || 'Discipline Committee Panel'}
-              </span>
+          ) : (
+            <div className="p-3.5 rounded-[8px] bg-[#f8fafc] dark:bg-[#202020] border border-[#e2e8f0] dark:border-[#333333] text-xs text-[#64748b] dark:text-[#94a3b8] flex items-center gap-2">
+              <Clock className="w-4 h-4 shrink-0" />
+              <span>No hearing has been scheduled for this case yet.</span>
             </div>
-            <div>
-              <span className="text-[10px] font-bold uppercase text-[#556987] dark:text-[#94a3b8] block">Session Status</span>
-              <span className="font-bold text-[#087a69] dark:text-emerald-400 mt-0.5 block">
-                HEARING SCHEDULED
-              </span>
-            </div>
-          </div>
+          )}
 
           {/* Student Statement */}
           <div className="space-y-1.5">
@@ -293,7 +343,7 @@ export default function CommitteeCaseReview() {
             </div>
 
             {caseData.studentResponse ? (
-              <div className="p-4 rounded-[8px] bg-[#eef4ff] dark:bg-[#142343] border border-[#cdddf8] dark:border-[#1e3a8a] text-xs text-[#08215c] dark:text-[#cbd5e1] leading-relaxed italic">
+              <div className="p-4 rounded-[8px] bg-[#eef4ff] dark:bg-[#282828] border border-[#cdddf8] dark:border-[#383838] text-xs text-[#08215c] dark:text-[#cbd5e1] leading-relaxed italic">
                 "{caseData.studentResponse.explanation}"
               </div>
             ) : (
@@ -308,48 +358,52 @@ export default function CommitteeCaseReview() {
         </div>
       </SectionCard>
 
-      {/* 6. GUARDIAN COMMUNICATION LOG */}
+      {/* 6. GUARDIAN COMMUNICATION LOG — derived from actual case state */}
       <SectionCard>
         <SectionHeader
           icon={Send}
           title="Parent Communication"
           badge={
-            <span className="text-[10px] font-semibold uppercase text-[#087a69] dark:text-emerald-300 bg-[#edfdf7] dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-[#bbf7d0] dark:border-emerald-800">
-              PARENTS NOTIFIED
-            </span>
+            caseData.guardianNotified ? (
+              <span className="text-[10px] font-semibold uppercase text-[#087a69] dark:text-emerald-300 bg-[#edfdf7] dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-[#bbf7d0] dark:border-emerald-800">
+                PARENTS NOTIFIED
+              </span>
+            ) : (
+              <span className="text-[10px] font-semibold uppercase text-[#64748b] dark:text-[#94a3b8] bg-[#f1f5f9] dark:bg-[#262626] px-2 py-0.5 rounded border border-[#e2e8f0] dark:border-[#383838]">
+                NOT NOTIFIED
+              </span>
+            )
           }
         />
 
         <div className="p-5 space-y-3">
-          {/* Item 1 */}
-          <div className="flex items-center justify-between p-3 rounded-[6px] bg-[#f8fafc] dark:bg-[#0c1424] border border-[#e2e8f0] dark:border-[#1e2c4a] text-xs">
-            <div className="flex items-center gap-3">
-              <div className="w-5 h-5 rounded-full bg-[#edfdf7] dark:bg-emerald-950/60 border border-[#bbf7d0] dark:border-emerald-800 flex items-center justify-center text-[#087a69] dark:text-emerald-400 shrink-0">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#087a69] dark:text-emerald-400" />
+          {caseData.guardianNotified ? (
+            <div className="flex items-center justify-between p-3 rounded-[6px] bg-[#f8fafc] dark:bg-[#282828] border border-[#e2e8f0] dark:border-[#333333] text-xs">
+              <div className="flex items-center gap-3">
+                <div className="w-5 h-5 rounded-full bg-[#edfdf7] dark:bg-emerald-950/60 border border-[#bbf7d0] dark:border-emerald-800 flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#087a69] dark:text-emerald-400" />
+                </div>
+                <div>
+                  <p className="font-bold text-[#08215c] dark:text-[#f1f5f9]">Notice Sent to Parent / Guardian</p>
+                  <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">Sent through official college channels</p>
+                </div>
               </div>
-              <div>
-                <p className="font-bold text-[#08215c] dark:text-[#f1f5f9]">Notice Sent to Parent / Guardian</p>
-                <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">Sent via SMS and email</p>
-              </div>
+              <span className="text-[10px] font-bold uppercase text-[#087a69] dark:text-emerald-300 bg-[#edfdf7] dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-[#bbf7d0] dark:border-emerald-800">
+                {caseData.guardianStatus === 'acknowledged'
+                  ? 'Acknowledged'
+                  : caseData.guardianStatus === 'completed'
+                  ? 'Completed'
+                  : 'Pending'}
+              </span>
             </div>
-            <span className="text-[11px] text-[#556987] dark:text-[#94a3b8]">Delivered</span>
-          </div>
-
-          {/* Item 2 */}
-          <div className="flex items-center justify-between p-3 rounded-[6px] bg-[#f8fafc] dark:bg-[#0c1424] border border-[#e2e8f0] dark:border-[#1e2c4a] text-xs">
-            <div className="flex items-center gap-3">
-              <div className="w-5 h-5 rounded-full bg-[#eef4ff] dark:bg-[#162648] border border-[#cdddf8] dark:border-[#1e3a8a] flex items-center justify-center text-[#2563eb] dark:text-[#60a5fa] shrink-0">
-                <Radio className="w-3.5 h-3.5 text-[#2563eb] dark:text-[#60a5fa]" />
-              </div>
-              <div>
-                <p className="font-bold text-[#08215c] dark:text-[#f1f5f9]">Parent Hearing Confirmation</p>
-                <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">Parent confirmed they will attend the hearing session</p>
-              </div>
+          ) : (
+            <div className="p-3 rounded-[6px] bg-[#f8fafc] dark:bg-[#202020] border border-[#e2e8f0] dark:border-[#333333] text-xs text-[#64748b] dark:text-[#94a3b8] flex items-center gap-2">
+              <Clock className="w-4 h-4 shrink-0" />
+              <span>
+                No guardian notification has been recorded for this case. Guardians are notified by the HOD for major and critical incidents.
+              </span>
             </div>
-            <span className="text-[10px] font-bold text-[#087a69] dark:text-emerald-300 bg-[#edfdf7] dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-[#bbf7d0] dark:border-emerald-800">
-              CONFIRMED
-            </span>
-          </div>
+          )}
         </div>
       </SectionCard>
 
@@ -363,36 +417,26 @@ export default function CommitteeCaseReview() {
           />
 
           <div className="p-5 space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <ResolutionOption
-                title="Official Written Warning"
-                description="A formal written warning is given to the student and recorded in their file."
-                badge="WARNING"
-                selected={selectedActionId === 'act-type-1'}
-                onSelect={() => setSelectedActionId('act-type-1')}
-              />
-              <ResolutionOption
-                title="Campus Community Service"
-                description="Student must complete community or campus assistance hours under supervision."
-                badge="SERVICE"
-                selected={selectedActionId === 'act-type-2'}
-                onSelect={() => setSelectedActionId('act-type-2')}
-              />
-              <ResolutionOption
-                title="Disciplinary Probation"
-                description="Student is placed on probation and loses extracurricular privileges."
-                badge="PROBATION"
-                selected={selectedActionId === 'act-type-3'}
-                onSelect={() => setSelectedActionId('act-type-3')}
-              />
-              <ResolutionOption
-                title="Exam Cancellation / Course Retake"
-                description="Exam scores for this subject are cancelled and must be retaken."
-                badge="SUSPENSION / RETAKE"
-                selected={selectedActionId === 'act-type-4'}
-                onSelect={() => setSelectedActionId('act-type-4')}
-              />
-            </div>
+            {actionTypes.length === 0 ? (
+              <div className="p-3.5 rounded-[6px] bg-[#fff7ed] dark:bg-amber-950/30 border border-[#fed7aa] dark:border-amber-900/60 text-xs text-[#9a3412] dark:text-amber-300 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>
+                  No disciplinary action types are configured. An administrator must set them up before a decision can be recorded.
+                </span>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {actionTypes.map((action) => (
+                  <ResolutionOption
+                    key={action.id}
+                    title={action.name}
+                    description={action.description}
+                    selected={selectedActionId === action.id}
+                    onSelect={() => setSelectedActionId(action.id)}
+                  />
+                ))}
+              </div>
+            )}
 
             {/* Committee remarks textarea */}
             <div className="space-y-1.5 pt-2">
@@ -405,7 +449,7 @@ export default function CommitteeCaseReview() {
                 value={committeeRemarks}
                 onChange={(e) => setCommitteeRemarks(e.target.value)}
                 placeholder="Explain the reason for this decision and any conditions for the student..."
-                className="w-full text-xs p-3 rounded-[6px] border border-[#dbe3ef] dark:border-[#1e2c4a] focus:border-[#2563eb] bg-white dark:bg-[#0c1424] outline-none text-[#08215c] dark:text-[#f1f5f9] leading-relaxed"
+                className="w-full text-xs p-3 rounded-[6px] border border-[#dbe3ef] dark:border-[#333333] focus:border-[#2563eb] bg-white dark:bg-[#282828] outline-none text-[#08215c] dark:text-[#f1f5f9] leading-relaxed"
               />
             </div>
           </div>
@@ -448,8 +492,9 @@ export default function CommitteeCaseReview() {
           primaryLabel="Save Decision & Close Case"
           onPrimaryClick={handleExecuteResolution}
           primaryLoading={isSubmitting}
+          primaryDisabled={actionTypes.length === 0 || !selectedActionId}
           secondaryLabel="Keep Open"
-          onSecondaryClick={() => navigate('/committee/queue')}
+          onSecondaryClick={() => navigate(backPath)}
           statusText="COMMITTEE REVIEW"
         />
       )}
@@ -461,10 +506,10 @@ export default function CommitteeCaseReview() {
           onClick={() => setSelectedEvidenceUrl(null)}
         >
           <div
-            className="bg-white dark:bg-[#111a2e] rounded-[12px] overflow-hidden max-w-2xl w-full border border-[#dbe3ef] dark:border-[#1e2c4a] shadow-2xl"
+            className="bg-white dark:bg-[#282828] rounded-[12px] overflow-hidden max-w-2xl w-full border border-[#dbe3ef] dark:border-[#333333] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-4 border-b border-[#e2e8f0] dark:border-[#1e2c4a] flex items-center justify-between">
+            <div className="p-4 border-b border-[#e2e8f0] dark:border-[#333333] flex items-center justify-between">
               <span className="text-xs font-bold text-[#08215c] dark:text-[#f1f5f9]">SEALED EVIDENCE INSPECTION</span>
               <button
                 type="button"
@@ -474,7 +519,7 @@ export default function CommitteeCaseReview() {
                 Close (ESC)
               </button>
             </div>
-            <div className="p-4 flex items-center justify-center bg-[#f8fafc] dark:bg-[#0c1424]">
+            <div className="p-4 flex items-center justify-center bg-[#f8fafc] dark:bg-[#282828]">
               <img
                 src={selectedEvidenceUrl}
                 alt="Sealed Artifact"

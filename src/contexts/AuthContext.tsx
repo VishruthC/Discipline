@@ -4,87 +4,124 @@ import { auth, signInWithGoogle, logOut, db } from '../lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 
+// Visible explanation for sign-ins that complete but cannot be granted access.
+// Rendered on the Login page so users are never bounced back silently.
+export interface AuthNotice {
+  kind: 'warning' | 'error';
+  title: string;
+  message: string;
+}
+
 interface AuthContextType {
   user: User | null;
   loading: boolean;
+  authNotice: AuthNotice | null;
   login: () => Promise<void>;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// Map a raw role string (custom claim or Firestore field) to the application UserRole type
+function mapRole(rawRole: string | undefined | null): UserRole | undefined {
+  if (!rawRole) return undefined;
+  switch (rawRole.toLowerCase()) {
+    case 'student': return 'STUDENT';
+    case 'faculty': return 'FACULTY';
+    case 'hod':
+    case 'head of department': return 'HOD';
+    case 'principal': return 'PRINCIPAL';
+    case 'counsellor':
+    case 'counselor': return 'COUNSELLOR';
+    case 'committee': return 'COMMITTEE';
+    case 'administrator':
+    case 'admin': return 'ADMIN';
+    default: return undefined;
+  }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [authNotice, setAuthNotice] = useState<AuthNotice | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
         try {
-          // Hardcoded super admin fallback for the creator
-          if (firebaseUser.email === 'cvishruthnaidu@gmail.com') {
+          // 1. Primary: role + identifier from custom claims
+          //    (set via scripts/set-user-roles.ts; enforced by firestore.rules)
+          const token = await firebaseUser.getIdTokenResult(true);
+          const claimedRole = mapRole(token.claims.role as string | undefined);
+
+          if (claimedRole) {
+            setAuthNotice(null);
             setUser({
               id: firebaseUser.uid,
-              role: 'ADMIN',
-              email: firebaseUser.email,
-              fullName: firebaseUser.displayName || 'System Admin',
+              role: claimedRole,
+              email: firebaseUser.email || '',
+              fullName: firebaseUser.displayName || 'User',
+              identifier: (token.claims.identifier as string) || undefined,
             });
             setLoading(false);
             return;
           }
 
-          // Query Firestore users collection by email
+          // 2. Fallback: resolve role from the provisioned users collection
+          let registeredButNoRole = false;
           if (firebaseUser.email) {
             const usersRef = collection(db, 'users');
-            const q = query(usersRef, where('email', '==', firebaseUser.email));
-            const querySnapshot = await getDocs(q);
-            
+            const email = firebaseUser.email.trim();
+            let querySnapshot = await getDocs(query(usersRef, where('email', '==', email)));
+
+            // Administrators sometimes register the email with different
+            // casing — Firestore equality is case-sensitive, so retry once
+            // with the lowercased address before giving up.
+            if (querySnapshot.empty && email !== email.toLowerCase()) {
+              querySnapshot = await getDocs(query(usersRef, where('email', '==', email.toLowerCase())));
+            }
+
             if (!querySnapshot.empty) {
               const userDoc = querySnapshot.docs[0];
               const userData = userDoc.data();
-              
-              let rawRole = userData.role as string;
-              
-              if (rawRole) {
-                // Map the lowercase custom claim to the uppercase application UserRole type
-                let userRole: UserRole | undefined;
-                switch(rawRole.toLowerCase()) {
-                  case 'student': userRole = 'STUDENT'; break;
-                  case 'faculty': userRole = 'FACULTY'; break;
-                  case 'committee': userRole = 'COMMITTEE'; break;
-                  case 'administrator': userRole = 'ADMIN'; break;
-                  case 'admin': userRole = 'ADMIN'; break;
-                }
+              const fallbackRole = mapRole(userData.role as string | undefined);
 
-                if (userRole) {
-                  setUser({
-                    id: userDoc.id, // Use the firestore doc ID (could be USN)
-                    role: userRole,
-                    email: firebaseUser.email,
-                    fullName: userData.full_name || userData.fullName || firebaseUser.displayName || 'User',
-                    identifier: userData.identifier
-                  });
-                } else {
-                  // Unknown role
-                  setUser(null);
-                  await logOut();
-                }
-              } else {
-                // User authenticated but has no role field
-                setUser(null);
-                await logOut();
+              if (fallbackRole) {
+                setAuthNotice(null);
+                setUser({
+                  id: userDoc.id,
+                  role: fallbackRole,
+                  email: firebaseUser.email,
+                  fullName: userData.full_name || userData.fullName || firebaseUser.displayName || 'User',
+                  identifier: userData.identifier,
+                });
+                setLoading(false);
+                return;
               }
-            } else {
-              // User not found in Firestore
-              setUser(null);
-              await logOut();
+
+              // A record exists, but its role field is missing or unrecognized
+              registeredButNoRole = true;
             }
-          } else {
-             setUser(null);
-             await logOut();
           }
+
+          // Authenticated but no role on record — deny access,
+          // and tell the user exactly why instead of bouncing silently
+          setAuthNotice({
+            kind: 'warning',
+            title: 'Account not registered',
+            message: registeredButNoRole
+              ? `Signed in as ${firebaseUser.email || 'your account'}. Your account record was found, but the role assigned to it is missing or invalid — please ask an administrator to correct it.`
+              : `Signed in as ${firebaseUser.email || 'your account'}, but this account hasn't been assigned a role yet. Please contact an administrator to gain access.`,
+          });
+          setUser(null);
+          await logOut();
         } catch (error) {
-          console.error("Failed to fetch user data:", error);
+          console.error('Failed to resolve user role:', error);
+          setAuthNotice({
+            kind: 'error',
+            title: 'Could not verify access',
+            message: 'Google sign-in succeeded, but verifying your role failed — usually because the Firestore security rules are not deployed or the users record is unreadable. Check the browser console for details, then try again.',
+          });
           setUser(null);
           await logOut();
         }
@@ -99,6 +136,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const login = async () => {
     try {
+      setAuthNotice(null);
       await signInWithGoogle();
     } catch (error) {
       console.error("Login failed:", error);
@@ -115,7 +153,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, authNotice, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

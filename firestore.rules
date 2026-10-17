@@ -1,0 +1,131 @@
+rules_version = '2';
+
+// College Discipline Monitoring System — Firestore Security Rules
+// Authorization is enforced here at the database level (RBAC.md).
+// Roles are resolved from custom claims: request.auth.token.role
+// ('student' | 'faculty' | 'hod' | 'principal' | 'counsellor' | 'committee' | 'admin'),
+// set via scripts/set-user-roles.ts.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return request.auth.token.role;
+    }
+
+    function identifier() {
+      return request.auth.token.identifier;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && role() == 'admin';
+    }
+
+    function isCommitteeOrAdmin() {
+      return isAuthenticated() && role() in ['committee', 'admin'];
+    }
+
+    // Case managers: review, manage, and transition case status
+    function isCaseManager() {
+      return isAuthenticated() && role() in ['hod', 'committee', 'admin'];
+    }
+
+    // Case initiators: record incident reports
+    function isCaseInitiator() {
+      return isAuthenticated() && role() in ['faculty', 'hod', 'committee', 'admin'];
+    }
+
+    // Staff roles with institutional workflow access (notifications, evidence)
+    function isStaff() {
+      return isAuthenticated() && role() in ['faculty', 'hod', 'principal', 'counsellor', 'committee', 'admin'];
+    }
+
+    // Monitors: read-only system-wide visibility
+    function isMonitor() {
+      return isAuthenticated() && role() in ['hod', 'principal', 'counsellor', 'committee', 'admin'];
+    }
+
+    // ── USERS ─────────────────────────────────────────────────────────
+    // Directory is readable by any signed-in user (faculty student search).
+    // Only administrators may manage user records.
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ── TAXONOMIES ────────────────────────────────────────────────────
+    // Violation categories and action types: readable by all, managed by admin.
+    match /categories/{categoryId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    match /action_types/{actionTypeId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // ── CASES ─────────────────────────────────────────────────────────
+    // Read:  hod/principal/counsellor/committee/admin see all;
+    //        faculty see their own reports;
+    //        students see only cases filed against them (case:read_own).
+    // Write: initiators create; hod/committee/admin transition status;
+    //        students may ONLY submit their response on their own case.
+    //        Students may never overwrite an existing response.
+    match /cases/{caseId} {
+      allow read: if isMonitor()
+        || (isAuthenticated() && role() == 'faculty'
+            && (resource.data.reported_by == request.auth.uid
+                || resource.data.reported_by == identifier()))
+        || (isAuthenticated() && role() == 'student'
+            && (resource.data.usn == identifier()
+                || resource.data.student_id == identifier()
+                || resource.data.student_id == request.auth.uid));
+
+      allow create: if isCaseInitiator();
+
+      allow update: if isCaseManager()
+        || (isAuthenticated() && role() == 'student'
+            && (resource.data.usn == identifier()
+                || resource.data.student_id == identifier()
+                || resource.data.student_id == request.auth.uid)
+            && !('studentResponse' in resource.data.keys())
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status', 'studentResponse', 'updatedAt'])
+            && request.resource.data.status == 'STUDENT_RESPONSE_SUBMITTED');
+
+      allow delete: if isAdmin();
+    }
+
+    // ── COUNSELLING RECORDS (Requirement 8) ───────────────────────────
+    // Maintained by the counsellor; visible to institutional staff.
+    match /counselling_records/{recordId} {
+      allow read: if isStaff();
+      allow create, update: if isAuthenticated()
+        && role() in ['counsellor', 'hod', 'committee', 'admin'];
+      allow delete: if isAdmin();
+    }
+
+    // ── PARENT MEETINGS (Requirement 7) ───────────────────────────────
+    // Recorded by case managers; visible to institutional staff.
+    match /parent_meetings/{meetingId} {
+      allow read: if isStaff();
+      allow create, update: if isCaseManager();
+      allow delete: if isAdmin();
+    }
+
+    // ── NOTIFICATIONS ─────────────────────────────────────────────────
+    // Institutional notifications are strictly hidden from students.
+    match /notifications/{notificationId} {
+      allow read: if isStaff();
+      allow create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    // ── DENY DEFAULT ──────────────────────────────────────────────────
+    // Any collection not matched above is denied by default.
+  }
+}
