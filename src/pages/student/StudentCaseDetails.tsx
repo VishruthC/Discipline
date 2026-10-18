@@ -1,7 +1,17 @@
 import React, { useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useCases } from '../../hooks/useData';
+import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../lib/api';
+import { isOwnCase } from '../../lib/utils';
+import {
+  caseEvents,
+  caseStatusLabel,
+  caseStatusShortLabel,
+  formatDate,
+  hearingOf,
+  nextStepText,
+} from '../../lib/studentCases';
 import {
   SectionCard,
   SectionHeader,
@@ -16,36 +26,78 @@ import {
   Calendar,
   MapPin,
   User,
-  GraduationCap,
   FileText,
   Scale,
   Send,
   Building,
   CheckCircle2,
-  Clock,
   AlertTriangle,
-  Upload
+  RotateCcw
 } from 'lucide-react';
-import { CaseStatus } from '../../types';
 
 export default function StudentCaseDetails() {
   const params = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { cases, loading, refresh } = useCases();
+  const { user } = useAuth();
+  const { cases, loading, error, refresh } = useCases();
   const [explanation, setExplanation] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   if (loading) {
     return <DashboardSkeleton />;
   }
 
+  // A load failure is never presented as "case not found"
+  if (error) {
+    return (
+      <div className="max-w-4xl pb-12">
+        <div
+          role="alert"
+          className="p-4 bg-[#feeef0] dark:bg-[#3b1219]/60 border border-[#fecdd3] dark:border-[#7f1d1d] rounded-[6px] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-[#b91c1c] dark:text-[#f87171] shrink-0 mt-0.5" aria-hidden="true" />
+            <div>
+              <p className="text-xs font-bold text-[#b91c1c] dark:text-[#fca5a5]">
+                We couldn't load your case. Please try again.
+              </p>
+              <p className="text-[11px] text-[#7f1d1d] dark:text-[#fecaca] mt-0.5">
+                Your case details are unavailable until the record service responds.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => refresh?.()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold rounded-[6px] border border-[#fecdd3] dark:border-[#7f1d1d] text-[#b91c1c] dark:text-[#fca5a5] hover:bg-[#fee2e2] dark:hover:bg-[#7f1d1d]/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#b91c1c]"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/student/cases')}
+              className="px-3 py-1.5 text-[11px] font-bold rounded-[6px] text-[#64748b] dark:text-[#a1a1aa] hover:text-[#08215c] dark:hover:text-white transition-colors cursor-pointer"
+            >
+              My Cases
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const rawId = params['*'] || params.id || location.pathname.split('/student/cases/')[1] || '';
   const decodedId = decodeURIComponent(rawId);
-  const caseData = cases.find(
-    (c) => c.id === decodedId || c.id === rawId || c.id.toLowerCase() === decodedId.toLowerCase()
-  );
+  // Ownership is enforced by Firestore rules; this filter is defence in depth
+  // so a student can never render a case that is not theirs.
+  const caseData = cases
+    .filter((c) => isOwnCase(c, user))
+    .find((c) => c.id === decodedId || c.id === rawId || c.id.toLowerCase() === decodedId.toLowerCase());
 
   if (!caseData) {
     return (
@@ -66,6 +118,7 @@ export default function StudentCaseDetails() {
     e.preventDefault();
     if (!explanation.trim()) return;
     setIsSubmitting(true);
+    setSubmitError(null);
 
     try {
       await api.updateCase(caseData.id, {
@@ -83,6 +136,10 @@ export default function StudentCaseDetails() {
       setSubmittedSuccess(true);
     } catch (err) {
       console.error('Error submitting response:', err);
+      // Your written explanation stays on screen so nothing has to be retyped.
+      setSubmitError(
+        "We couldn't submit your response. Your explanation is still here — please try again, or contact the college office if this keeps happening."
+      );
     }
 
     setIsSubmitting(false);
@@ -92,22 +149,9 @@ export default function StudentCaseDetails() {
     !caseData.studentResponse &&
     caseData.status === 'AWAITING_STUDENT_RESPONSE';
 
-  const getStatusBadge = (status: CaseStatus) => {
-    switch (status) {
-      case 'REPORTED':
-      case 'HOD_REVIEW':
-        return <StatusBadge variant="neutral">UNDER HOD REVIEW</StatusBadge>;
-      case 'AWAITING_STUDENT_RESPONSE':
-        return <StatusBadge variant="watchlist">RESPONSE REQUIRED</StatusBadge>;
-      case 'STUDENT_RESPONSE_SUBMITTED':
-      case 'COMMITTEE_REVIEW':
-        return <StatusBadge variant="urgent">UNDER REVIEW</StatusBadge>;
-      case 'RESOLVED':
-        return <StatusBadge variant="verified">RESOLVED</StatusBadge>;
-      default:
-        return <StatusBadge variant="neutral">{status.replace(/_/g, ' ')}</StatusBadge>;
-    }
-  };
+  // Progress is built only from timestamps the record actually stores
+  const events = caseEvents(caseData);
+  const hearing = hearingOf(caseData);
 
   return (
     <div className="max-w-4xl space-y-5 pb-12 animate-slide-up">
@@ -128,7 +172,11 @@ export default function StudentCaseDetails() {
               <span className="text-xs font-bold text-[#08215c] dark:text-[#93c5fd] bg-[#eef4ff] dark:bg-[#282828] px-2 py-0.5 rounded border border-[#d6e3f8] dark:border-[#383838]">
                 CASE #{caseData.id}
               </span>
-              {getStatusBadge(caseData.status)}
+              <StatusBadge
+                variant={caseData.status === 'RESOLVED' ? 'verified' : needsResponse ? 'urgent' : 'neutral'}
+              >
+                {caseStatusShortLabel(caseData.status)}
+              </StatusBadge>
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-[#08215c] dark:text-[#f1f5f9] tracking-tight">
               {caseData.violationClass || caseData.categoryName}
@@ -140,6 +188,59 @@ export default function StudentCaseDetails() {
           </div>
         </div>
       </div>
+
+      {/* Current status & progress — from real records only */}
+      <SectionCard>
+        <SectionHeader
+          icon={Scale}
+          title="Current Status"
+          subtitle={caseStatusLabel(caseData.status)}
+          badge={needsResponse ? <StatusBadge variant="urgent">RESPONSE NEEDED</StatusBadge> : undefined}
+        />
+
+        <div className="p-5 space-y-4">
+          <p className="text-xs text-[#08215c] dark:text-[#f5f5f5] leading-relaxed">{nextStepText(caseData)}</p>
+
+          {hearing && (
+            <div className="p-3.5 rounded-[8px] bg-[#fff1e7] dark:bg-[#381c0d]/40 border border-[#fed7aa] dark:border-[#7c2d12] flex items-start gap-2.5 text-xs">
+              <Calendar className="w-4 h-4 text-[#f47b32] shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="font-bold text-[#08215c] dark:text-[#fed7aa]">Hearing scheduled</p>
+                <p className="text-[11px] text-[#7c2d12] dark:text-[#fed7aa] mt-0.5">
+                  {hearing.when}
+                  {hearing.room ? ` • ${hearing.room}` : ''}
+                  {hearing.officer ? ` • ${hearing.officer}` : ''}
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div>
+            <span className="text-[10px] font-bold text-[#64748b] dark:text-[#a1a1aa] tracking-wider uppercase">
+              Case Progress
+            </span>
+            <div className="mt-2 space-y-2.5">
+              {events.map((ev, idx) => (
+                <div key={ev.key} className="flex items-start gap-2.5">
+                  <div className="flex flex-col items-center shrink-0">
+                    <div className="w-2 h-2 rounded-full bg-[#087a69] dark:bg-[#34d399] mt-1" />
+                    {idx < events.length - 1 && (
+                      <div className="w-0.5 h-7 bg-[#e2e8f0] dark:bg-[#333333]" />
+                    )}
+                  </div>
+                  <div className="flex items-baseline justify-between gap-3 flex-1 min-w-0 pb-0.5">
+                    <span className="text-[11px] font-semibold text-[#08215c] dark:text-[#f5f5f5]">{ev.label}</span>
+                    <span className="text-[11px] text-[#64748b] dark:text-[#a1a1aa] shrink-0">{formatDate(ev.at)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-[#94a3b8] dark:text-[#71717a] mt-2">
+              Entries appear as they are recorded. Stages the college does not timestamp yet are not shown as complete.
+            </p>
+          </div>
+        </div>
+      </SectionCard>
 
       {/* Incident Details Card */}
       <SectionCard>
@@ -216,7 +317,22 @@ export default function StudentCaseDetails() {
           title="Your Explanation / Response"
         />
 
-        <div className="p-5">
+        <div className="p-5 space-y-4">
+          {submittedSuccess && (
+            <div
+              role="status"
+              className="p-3.5 rounded-[8px] bg-[#edfdf7] dark:bg-[#06281e]/50 border border-[#bbf7d0] dark:border-[#065f46] flex items-start gap-2.5"
+            >
+              <CheckCircle2 className="w-4 h-4 text-[#087a69] dark:text-[#34d399] shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <p className="text-xs font-bold text-[#065f46] dark:text-[#34d399]">Response submitted</p>
+                <p className="text-[11px] text-[#047857] dark:text-[#6ee7b7] mt-0.5">
+                  Your explanation has been added to case #{caseData.id} and is now with the Discipline Committee.
+                </p>
+              </div>
+            </div>
+          )}
+
           {caseData.studentResponse ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between text-[11px] text-[#556987] dark:text-[#a1a1aa]">
@@ -233,9 +349,24 @@ export default function StudentCaseDetails() {
             </div>
           ) : needsResponse ? (
             <form onSubmit={handleSubmitResponse} className="space-y-4">
-              <p className="text-xs text-[#556987] dark:text-[#a1a1aa] leading-relaxed">
-                You can write your side of the story or explanation below for the Discipline Committee to review.
-              </p>
+              <div className="p-3.5 rounded-[8px] bg-[#fff7ed] dark:bg-[#2a1a0e]/50 border border-[#fed7aa] dark:border-[#7c2d12] text-xs text-[#9a3412] dark:text-amber-300">
+                <p className="font-bold">A written explanation has been requested from you on this case.</p>
+                <p className="mt-1 leading-relaxed text-[#7c2d12] dark:text-amber-200">
+                  Explain what happened in your own words. Your response is added to the case record and is read by the
+                  Discipline Committee. It does not change the reported incident, and no deadline is recorded on this
+                  case.
+                </p>
+              </div>
+
+              {submitError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-[6px] bg-[#feeef0] dark:bg-[#3b1219]/60 border border-[#fecdd3] dark:border-[#7f1d1d] flex items-start gap-2.5"
+                >
+                  <AlertTriangle className="w-4 h-4 text-[#b91c1c] dark:text-[#f87171] shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="text-xs text-[#7f1d1d] dark:text-[#fecaca]">{submitError}</p>
+                </div>
+              )}
 
               <div className="space-y-1.5">
                 <label

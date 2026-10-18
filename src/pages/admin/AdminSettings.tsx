@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
-import { useCases } from '../../hooks/useData';
+import { useCases, useAllCategories } from '../../hooks/useData';
 import { api } from '../../lib/api';
 import { SectionCard, SectionHeader, StatusBadge } from '../../components/institutional/DesignSystem';
-import { Settings, Database, Trash2, CheckCircle2, ShieldAlert, Save } from 'lucide-react';
+import { ClassAssignmentSection } from '../../components/institutional/ClassAssignmentSection';
+import { Settings, Database, Trash2, CheckCircle2, ShieldAlert, Save, ListChecks, Plus, Edit2 } from 'lucide-react';
 import { SUPPORT_EMAIL } from '../../components/common/LegalLinks';
+import { ViolationCategory } from '../../types';
+import { planRecommendedCategorySeed } from '../../lib/recommendedCategories';
 
 // Governance parameters are persisted on this device until server-side
 // settings storage is available. Key lives beside the other store keys in api.ts.
@@ -35,12 +38,107 @@ function loadSettings(): GovernanceSettings {
 
 export default function AdminSettings() {
   const { cases, refresh } = useCases();
+  const { categories, loading: categoriesLoading, error: categoriesError, refresh: refreshCategories } =
+    useAllCategories();
   const [institutionName, setInstitutionName] = useState(() => loadSettings().institutionName);
   const [contactEmail, setContactEmail] = useState(() => loadSettings().contactEmail);
   const [guardianAlerts, setGuardianAlerts] = useState(() => loadSettings().guardianAlerts);
   const [defenseWindow, setDefenseWindow] = useState(() => loadSettings().defenseWindow);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<{ text: string; tone: 'success' | 'error' } | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // ── Violation category management (admin only) ──
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [newCategoryDescription, setNewCategoryDescription] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState('');
+  const [draftDescription, setDraftDescription] = useState('');
+  const [isSavingCategory, setIsSavingCategory] = useState(false);
+
+  const flash = (message: string, tone: 'success' | 'error' = 'success', ms = 4000) => {
+    setStatusMessage({ text: message, tone });
+    setTimeout(() => setStatusMessage(null), ms);
+  };
+
+  const handleAddCategory = async () => {
+    const name = newCategoryName.trim();
+    if (!name) return;
+    if (categories.some((c) => c.name.trim().toLowerCase() === name.toLowerCase())) {
+      flash('A category with that name already exists.', 'error');
+      return;
+    }
+
+    setIsSavingCategory(true);
+    try {
+      await api.createCategory({ name, description: newCategoryDescription.trim() || undefined });
+      setNewCategoryName('');
+      setNewCategoryDescription('');
+      await refreshCategories?.();
+      flash(`Category "${name}" added.`);
+    } catch {
+      flash('Could not save the category. Check your administrator permissions and try again.', 'error');
+    }
+    setIsSavingCategory(false);
+  };
+
+  const saveCategoryEdit = async (id: string) => {
+    const name = draftName.trim();
+    if (!name) {
+      flash('A category name is required.', 'error');
+      return;
+    }
+
+    setIsSavingCategory(true);
+    try {
+      await api.updateCategory(id, { name, description: draftDescription.trim() || undefined });
+      setEditingId(null);
+      await refreshCategories?.();
+      flash('Category updated.');
+    } catch {
+      flash('Could not update the category. Check your administrator permissions and try again.', 'error');
+    }
+    setIsSavingCategory(false);
+  };
+
+  const toggleCategory = async (category: ViolationCategory) => {
+    setIsSavingCategory(true);
+    try {
+      await api.updateCategory(category.id, { disabled: !category.disabled });
+      await refreshCategories?.();
+      flash(
+        category.disabled
+          ? `"${category.name}" enabled and available on reporting forms.`
+          : `"${category.name}" disabled and hidden from reporting forms.`
+      );
+    } catch {
+      flash('Could not change the category status. Check your administrator permissions and try again.', 'error');
+    }
+    setIsSavingCategory(false);
+  };
+
+  /** Idempotent: creates only recommended categories that do not exist yet. */
+  const handleSeedRecommendedCategories = async () => {
+    setIsSavingCategory(true);
+    try {
+      const { toCreate, skipCount } = planRecommendedCategorySeed(categories);
+
+      for (const planned of toCreate) {
+        await api.createCategory({ id: planned.id, name: planned.name, description: planned.description });
+      }
+
+      await refreshCategories?.();
+      flash(
+        toCreate.length === 0
+          ? `All recommended categories already exist (${skipCount} checked). Nothing was changed.`
+          : `${toCreate.length} categor${toCreate.length === 1 ? 'y' : 'ies'} added${
+              skipCount > 0 ? `, ${skipCount} already existed` : ''
+            }.`
+      );
+    } catch {
+      flash('Could not restore the recommended categories. Check your administrator permissions and try again.', 'error');
+    }
+    setIsSavingCategory(false);
+  };
 
   const handleClearDatabase = async () => {
     if (!window.confirm('Are you sure you want to wipe all records from the case ledger? This will reset the database to a clean zero-case state.')) {
@@ -50,7 +148,7 @@ export default function AdminSettings() {
     await api.clearDatabase();
     if (refresh) await refresh();
     setIsProcessing(false);
-    setStatusMessage('Database cleared. Ledger is currently at 0 cases.');
+    setStatusMessage({ text: 'Database cleared. Ledger is currently at 0 cases.', tone: 'success' });
     setTimeout(() => setStatusMessage(null), 4000);
   };
 
@@ -63,9 +161,9 @@ export default function AdminSettings() {
         defenseWindow,
       };
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-      setStatusMessage('Governance parameters saved on this device.');
+      setStatusMessage({ text: 'Governance parameters saved on this device.', tone: 'success' });
     } catch {
-      setStatusMessage('Could not save parameters — browser storage is unavailable.');
+      setStatusMessage({ text: 'Could not save parameters — browser storage is unavailable.', tone: 'error' });
     }
     setTimeout(() => setStatusMessage(null), 3500);
   };
@@ -85,9 +183,20 @@ export default function AdminSettings() {
       </div>
 
       {statusMessage && (
-        <div className="p-3 bg-[#edfdf7] dark:bg-[#064e3b]/30 border border-[#bbf7d0] dark:border-[#065f46] rounded-[6px] flex items-center gap-2 text-xs font-bold text-[#087a69] dark:text-[#34d399]">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{statusMessage}</span>
+        <div
+          role={statusMessage.tone === 'error' ? 'alert' : 'status'}
+          className={`p-3 border rounded-[6px] flex items-center gap-2 text-xs font-bold ${
+            statusMessage.tone === 'error'
+              ? 'bg-[#feeef0] dark:bg-[#3b1219]/60 border-[#fecdd3] dark:border-[#7f1d1d] text-[#7f1d1d] dark:text-[#fecaca]'
+              : 'bg-[#edfdf7] dark:bg-[#064e3b]/30 border-[#bbf7d0] dark:border-[#065f46] text-[#087a69] dark:text-[#34d399]'
+          }`}
+        >
+          {statusMessage.tone === 'error' ? (
+            <ShieldAlert className="w-4 h-4 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          )}
+          <span>{statusMessage.text}</span>
         </div>
       )}
 
@@ -176,6 +285,205 @@ export default function AdminSettings() {
           </div>
         </div>
       </SectionCard>
+
+      {/* 3. VIOLATION CATEGORY TAXONOMY — required before incidents can be filed */}
+      <SectionCard>
+        <SectionHeader
+          icon={ListChecks}
+          title="Violation Categories"
+          subtitle="Categories offered to staff when filing an incident report"
+          badge={
+            <span className="text-[10px] font-bold text-[#08215c] dark:text-[#93c5fd] bg-[#eef4ff] dark:bg-[#202020] px-2 py-0.5 rounded border border-[#d6e3f8] dark:border-[#383838]">
+              {categories.length} CONFIGURED
+            </span>
+          }
+        />
+
+        <div className="p-5 space-y-4">
+          {categoriesLoading && (
+            <p className="text-xs text-[#64748b] dark:text-[#a1a1aa]">Loading categories…</p>
+          )}
+
+          {!categoriesLoading && categoriesError && (
+            <div
+              role="alert"
+              className="p-3 rounded-[6px] bg-[#feeef0] dark:bg-[#3b1219]/60 border border-[#fecdd3] dark:border-[#7f1d1d] flex items-center justify-between gap-3"
+            >
+              <p className="text-xs text-[#7f1d1d] dark:text-[#fecaca]">
+                We couldn't load the category list. This is a loading failure — it does not mean no categories exist.
+              </p>
+              <button
+                type="button"
+                onClick={() => refreshCategories?.()}
+                className="shrink-0 text-[11px] font-bold text-[#b91c1c] dark:text-[#fca5a5] underline hover:no-underline cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {/* Existing categories */}
+          {!categoriesLoading && !categoriesError && categories.length > 0 && (
+            <div className="divide-y divide-[#edf2f9] dark:divide-[#333333] border border-[#edf2f9] dark:border-[#333333] rounded-[6px]">
+              {categories.map((c) => {
+                const isEditing = editingId === c.id;
+                return (
+                  <div key={c.id} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    {isEditing ? (
+                      <div className="flex-1 space-y-2">
+                        <input
+                          type="text"
+                          value={draftName}
+                          onChange={(e) => setDraftName(e.target.value)}
+                          aria-label={`Category name for ${c.name}`}
+                          className="w-full text-xs p-2 rounded-[6px] border border-[#dbe3ef] dark:border-[#383838] bg-white dark:bg-[#181818] outline-none focus:border-[#2563eb] text-[#08215c] dark:text-[#f1f5f9]"
+                        />
+                        <input
+                          type="text"
+                          value={draftDescription}
+                          onChange={(e) => setDraftDescription(e.target.value)}
+                          placeholder="Description (optional)"
+                          aria-label={`Description for ${c.name}`}
+                          className="w-full text-xs p-2 rounded-[6px] border border-[#dbe3ef] dark:border-[#383838] bg-white dark:bg-[#181818] outline-none focus:border-[#2563eb] text-[#08215c] dark:text-[#f1f5f9]"
+                        />
+                      </div>
+                    ) : (
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#08215c] dark:text-[#f1f5f9] truncate">{c.name}</p>
+                        {c.description && (
+                          <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8] truncate">{c.description}</p>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+                      {!isEditing && (
+                        <span
+                          className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${
+                            c.disabled
+                              ? 'text-[#64748b] dark:text-[#a1a1aa] bg-[#f1f5f9] dark:bg-[#262626] border-[#e2e8f0] dark:border-[#383838]'
+                              : 'text-[#087a69] dark:text-[#34d399] bg-[#edfdf7] dark:bg-[#064e3b]/40 border-[#bbf7d0] dark:border-[#065f46]'
+                          }`}
+                        >
+                          {c.disabled ? 'Disabled' : 'Enabled'}
+                        </span>
+                      )}
+
+                      {isEditing ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void saveCategoryEdit(c.id)}
+                            disabled={isSavingCategory}
+                            className="px-2.5 py-1 text-[11px] font-bold rounded-[6px] bg-[#08215c] dark:bg-[#333333] text-white dark:text-[#202020] hover:bg-[#061845] dark:hover:bg-[#444444] disabled:opacity-50 cursor-pointer"
+                          >
+                            {isSavingCategory ? 'Saving…' : 'Save'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingId(null);
+                              setDraftName('');
+                              setDraftDescription('');
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-semibold rounded-[6px] border border-[#dbe3ef] dark:border-[#383838] text-[#64748b] dark:text-[#a1a1aa] hover:bg-[#f1f5f9] dark:hover:bg-[#282828] cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingId(c.id);
+                              setDraftName(c.name);
+                              setDraftDescription(c.description || '');
+                            }}
+                            className="px-2.5 py-1 text-[11px] font-semibold rounded-[6px] border border-[#dbe3ef] dark:border-[#383838] text-[#08215c] dark:text-[#f1f5f9] hover:bg-[#f1f5f9] dark:hover:bg-[#282828] cursor-pointer inline-flex items-center gap-1"
+                          >
+                            <Edit2 className="w-3 h-3" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void toggleCategory(c)}
+                            disabled={isSavingCategory}
+                            className="px-2.5 py-1 text-[11px] font-semibold rounded-[6px] border border-[#dbe3ef] dark:border-[#383838] text-[#08215c] dark:text-[#f1f5f9] hover:bg-[#f1f5f9] dark:hover:bg-[#282828] disabled:opacity-50 cursor-pointer"
+                          >
+                            {c.disabled ? 'Enable' : 'Disable'}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Genuinely empty */}
+          {!categoriesLoading && !categoriesError && categories.length === 0 && (
+            <div className="p-4 rounded-[6px] bg-[#f8fafc] dark:bg-[#202020] border border-dashed border-[#dbe3ef] dark:border-[#383838] text-center">
+              <p className="text-xs font-semibold text-[#08215c] dark:text-[#f5f5f5]">No categories configured</p>
+              <p className="text-[11px] text-[#64748b] dark:text-[#a1a1aa] mt-1">
+                The category list is empty, so staff cannot file incident reports. Add categories below or restore the
+                recommended set.
+              </p>
+            </div>
+          )}
+
+          {/* Add a category */}
+          <div className="pt-2 border-t border-[#edf2f9] dark:border-[#2a2a2a] space-y-2.5">
+            <label htmlFor="new-category-name" className="block text-[11px] font-bold text-[#08215c] dark:text-[#f1f5f9] uppercase tracking-wider">
+              Add Category <span className="text-red-500">*</span>
+            </label>
+            <input
+              id="new-category-name"
+              type="text"
+              value={newCategoryName}
+              onChange={(e) => setNewCategoryName(e.target.value)}
+              placeholder="e.g. Library Conduct"
+              className="w-full text-xs p-2.5 rounded-[6px] border border-[#dbe3ef] dark:border-[#333333] focus:border-[#2563eb] bg-white dark:bg-[#181818] outline-none text-[#08215c] dark:text-[#f1f5f9]"
+            />
+            <input
+              type="text"
+              value={newCategoryDescription}
+              onChange={(e) => setNewCategoryDescription(e.target.value)}
+              placeholder="Short description shown to staff (optional)"
+              aria-label="Description for the new category"
+              className="w-full text-xs p-2.5 rounded-[6px] border border-[#dbe3ef] dark:border-[#333333] focus:border-[#2563eb] bg-white dark:bg-[#181818] outline-none text-[#08215c] dark:text-[#f1f5f9]"
+            />
+            <div className="flex flex-wrap gap-2.5">
+              <button
+                type="button"
+                onClick={() => void handleAddCategory()}
+                disabled={isSavingCategory || !newCategoryName.trim()}
+                className="px-4 py-2 text-xs font-bold rounded-[6px] bg-[#08215c] dark:bg-[#333333] text-white dark:text-[#202020] hover:bg-[#061845] dark:hover:bg-[#444444] disabled:opacity-50 transition-colors flex items-center gap-2 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{isSavingCategory ? 'Saving…' : 'Add Category'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSeedRecommendedCategories()}
+                disabled={isSavingCategory}
+                className="px-4 py-2 text-xs font-bold rounded-[6px] border border-[#dbe3ef] dark:border-[#383838] bg-white dark:bg-[#181818] text-[#08215c] dark:text-[#f1f5f9] hover:bg-[#f1f5f9] dark:hover:bg-[#282828] disabled:opacity-50 transition-colors flex items-center gap-2 cursor-pointer"
+              >
+                <ListChecks className="w-3.5 h-3.5" />
+                <span>Restore Recommended Categories</span>
+              </button>
+            </div>
+            <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8]">
+              Restoring only adds categories that are missing (matched by id or name). Existing categories and any
+              changes you have made are left untouched.
+            </p>
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* 4. CLASS TEACHER ASSIGNMENTS */}
+      <ClassAssignmentSection />
 
       <div className="flex justify-end">
         <button

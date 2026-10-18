@@ -1,6 +1,6 @@
 import useSWR from 'swr';
 import { api } from '../lib/api';
-import { Case, User } from '../types';
+import { Case, User, ViolationCategory } from '../types';
 
 // Global SWR configuration for our hooks
 const swrConfig = {
@@ -79,7 +79,9 @@ export function useParentMeetings() {
 }
 
 // Violation categories — admin-managed taxonomy from the Firestore
-// `categories` collection. Empty until an administrator configures them.
+// `categories` collection. The reporting form uses this: enabled categories
+// only, with loading/error exposed so an empty list is never faked by a
+// failed read.
 export function useCategories() {
   const { data, error, isLoading, isValidating, mutate } = useSWR(
     'categories',
@@ -88,7 +90,25 @@ export function useCategories() {
   );
 
   return {
-    categories: (data || []) as Array<{ id: string; name: string; description?: string }>,
+    categories: ((data || []) as ViolationCategory[]).filter((c) => !c.disabled),
+    loading: isLoading,
+    error,
+    isValidating,
+    refresh: mutate
+  };
+}
+
+// Full taxonomy including disabled entries — administrator configuration view.
+// Shares the same SWR cache key as useCategories.
+export function useAllCategories() {
+  const { data, error, isLoading, isValidating, mutate } = useSWR(
+    'categories',
+    () => api.getCategories(),
+    swrConfig
+  );
+
+  return {
+    categories: (data || []) as ViolationCategory[],
     loading: isLoading,
     error,
     isValidating,

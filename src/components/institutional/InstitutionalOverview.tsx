@@ -148,7 +148,7 @@ export const InstitutionalOverview: React.FC = () => {
           <AlertBanner
             categoryTag="URGENT CASE"
             refCode={summonsCase.id}
-            title={`Urgent Case: ${summonsCase.categoryName || 'Examination Malpractice'}`}
+            title={`Urgent Case: ${summonsCase.categoryName || 'Disciplinary case'}`}
             description={summonsCase.description}
             secondaryActionLabel="Dismiss"
             onSecondaryAction={() => setShowDismissConfirmModal(true)}

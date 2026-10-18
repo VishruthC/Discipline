@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useCounsellingRecords } from '../../hooks/useData';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../lib/api';
+import { userFacingError } from '../../lib/errorMessages';
 import { matchStudentByUsn, StudentOption } from '../../lib/studentSearch';
 import { useUsers } from '../../hooks/useData';
 import { StudentMatchHint } from '../../components/common/StudentMatchHint';
@@ -167,7 +168,7 @@ export default function CounsellorRecords() {
       if (refresh) await refresh();
     } catch (err: any) {
       console.error('Error saving counselling record:', err);
-      setFormError(`Failed to save: ${err.message || 'unknown error'}`);
+      setFormError(userFacingError(err, 'This counselling record could not be saved. Please try again.'));
     }
     setIsSaving(false);
   };

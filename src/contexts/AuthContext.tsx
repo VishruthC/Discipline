@@ -6,7 +6,7 @@ import { collection, query, where, getDocs } from 'firebase/firestore';
 
 // Visible explanation for sign-ins that complete but cannot be granted access.
 // Rendered on the Login page so users are never bounced back silently.
-export interface AuthNotice {
+interface AuthNotice {
   kind: 'warning' | 'error';
   title: string;
   message: string;
@@ -28,6 +28,12 @@ function mapRole(rawRole: string | undefined | null): UserRole | undefined {
   switch (rawRole.toLowerCase()) {
     case 'student': return 'STUDENT';
     case 'faculty': return 'FACULTY';
+    // Canonical claim value: 'class_teacher'. The other spellings are accepted
+    // so an account provisioned by hand still resolves to one role.
+    case 'class teacher':
+    case 'class_teacher':
+    case 'class-teacher':
+    case 'classteacher': return 'CLASS_TEACHER';
     case 'hod':
     case 'head of department': return 'HOD';
     case 'principal': return 'PRINCIPAL';
@@ -120,7 +126,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setAuthNotice({
             kind: 'error',
             title: 'Could not verify access',
-            message: 'Google sign-in succeeded, but verifying your role failed — usually because the Firestore security rules are not deployed or the users record is unreadable. Check the browser console for details, then try again.',
+            message:
+              'You signed in successfully, but the system could not confirm which role your account holds, so no screens have been opened for you. Please contact IT Support and quote this message — it is not caused by anything you did.',
           });
           setUser(null);
           await logOut();

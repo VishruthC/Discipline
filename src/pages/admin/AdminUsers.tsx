@@ -8,6 +8,7 @@ import { useUsers } from '../../hooks/useData';
 import { Search, Plus, Trash2, Edit2, X, AlertCircle, CheckCircle2, Upload, UserPlus } from 'lucide-react';
 import { UserRole, User } from '../../types';
 import { api } from '../../lib/api';
+import { userFacingError } from '../../lib/errorMessages';
 import { BulkCsvModal } from '../../components/BulkCsvModal';
 import { DashboardSkeleton } from '../../components/institutional/DashboardSkeleton';
 
@@ -24,6 +25,8 @@ const getRoleBadge = (role: UserRole | string) => {
       return <Badge variant="warning">HOD</Badge>;
     case 'FACULTY':
       return <Badge variant="info">Faculty</Badge>;
+    case 'CLASS_TEACHER':
+      return <Badge variant="info">Class Teacher</Badge>;
     case 'COUNSELLOR':
       return <Badge variant="info">Counsellor</Badge>;
     case 'STUDENT':
@@ -183,7 +186,7 @@ export default function AdminUsers() {
       refresh();
     } catch (err: any) {
       console.error("Error saving user:", err);
-      setFormError(`Failed to save user: ${err.message || 'Unknown database error'}`);
+      setFormError(userFacingError(err, 'This person could not be added. Please check the details and try again.'));
     } finally {
       setIsSaving(false);
     }
@@ -209,7 +212,7 @@ export default function AdminUsers() {
       refresh(previousUsers, false);
       setActionNotice({
         type: 'error',
-        message: `Failed to delete user: ${err.message || 'Unknown database error'}`
+        message: userFacingError(err, 'This person could not be removed. Please try again.')
       });
     } finally {
       setIsDeleting(false);
@@ -459,6 +462,7 @@ export default function AdminUsers() {
                 >
                   <option value="STUDENT">Student (Respondent / Enrolled)</option>
                   <option value="FACULTY">Faculty (Proctor / Instructor)</option>
+                  <option value="CLASS_TEACHER">Class Teacher (Assigned Classes)</option>
                   <option value="HOD">Head of Department (HOD)</option>
                   <option value="PRINCIPAL">Principal (Monitoring)</option>
                   <option value="COUNSELLOR">Student Counsellor</option>
@@ -474,6 +478,8 @@ export default function AdminUsers() {
                     ? 'USN / Student ID'
                     : formData.role === 'FACULTY'
                     ? 'Faculty ID'
+                    : formData.role === 'CLASS_TEACHER'
+                    ? 'Class Teacher ID'
                     : formData.role === 'HOD'
                     ? 'HOD ID'
                     : formData.role === 'PRINCIPAL'
@@ -503,6 +509,8 @@ export default function AdminUsers() {
                 <p className="text-[11px] text-[#556987] dark:text-[#94a3b8] mt-1">
                   {formData.role === 'STUDENT'
                     ? 'Used for student case lookup and notification delivery.'
+                    : formData.role === 'CLASS_TEACHER'
+                    ? 'Used to match this teacher to the classes assigned to them.'
                     : 'Institutional credential for verification and records.'}
                 </p>
               </div>

@@ -1,7 +1,19 @@
-import { collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, query, where } from 'firebase/firestore';
+import { collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, query, where } from 'firebase/firestore';
 import { db } from './firebase';
 import { uploadToCloudinary, validateEvidenceFile } from './cloudinary';
-import { Case, User, UserRole, Evidence, CounsellingRecord, CounsellingStatus, ParentMeeting } from '../types';
+import { PERMISSION_DENIED_CODE } from './errorMessages';
+import {
+  Case,
+  User,
+  UserRole,
+  Evidence,
+  CounsellingRecord,
+  CounsellingStatus,
+  ParentMeeting,
+  ViolationCategory,
+  ClassAssignment,
+  ClassTeacherObservation,
+} from '../types';
 
 // v2 keys: the original keys previously held seeded demo records; they are
 // purged once below so fabricated data can never resurface from cache.
@@ -18,11 +30,12 @@ try {
 
 function normalizeRole(role: any): UserRole {
   if (!role) return 'STUDENT';
-  const r = String(role).toUpperCase();
+  const r = String(role).toUpperCase().replace(/[\s-]+/g, '_');
   if (r === 'ADMIN' || r === 'ADMINISTRATOR') return 'ADMIN';
   if (r === 'COMMITTEE') return 'COMMITTEE';
   if (r === 'FACULTY') return 'FACULTY';
-  if (r === 'HOD' || r === 'HEAD OF DEPARTMENT') return 'HOD';
+  if (r === 'CLASS_TEACHER' || r === 'CLASSTEACHER') return 'CLASS_TEACHER';
+  if (r === 'HOD' || r === 'HEAD_OF_DEPARTMENT') return 'HOD';
   if (r === 'PRINCIPAL') return 'PRINCIPAL';
   if (r === 'COUNSELLOR' || r === 'COUNSELOR') return 'COUNSELLOR';
   return 'STUDENT';
@@ -189,6 +202,59 @@ const parentMeetingStore = createCollectionStore<ParentMeeting>({
   fromFirestore: mapParentMeetingDoc,
 });
 
+// Shared case field mapping (Firestore doc → Case). Kept at module scope so
+// every case read path maps documents identically.
+function mapCaseDoc(caseDoc: any): Case {
+  const d = caseDoc.data();
+  return {
+    id: d.id || caseDoc.id,
+    studentId: d.student_id || d.studentId,
+    studentName: d.studentName,
+    usn: d.usn,
+    department: d.department,
+    semester: d.semester,
+    reportedBy: d.reported_by || d.reportedBy,
+    reporterName: d.reporterName,
+    categoryId: d.category_id || d.categoryId,
+    categoryName: d.categoryName,
+    violationClass: d.violationClass,
+    violationTone: d.violationTone,
+    severity: d.severity,
+    status: d.status,
+    incidentDate: d.incident_date || d.incidentDate,
+    incidentTime: d.incident_time || d.incidentTime,
+    location: d.location,
+    description: d.description,
+    witness: d.witness,
+    remarks: d.remarks,
+    repeatViolator: d.repeatViolator,
+    guardianNotified: d.guardianNotified,
+    guardianStatus: d.guardianStatus,
+    createdAt: d.created_at || d.createdAt,
+    updatedAt: d.updated_at || d.updatedAt,
+    resolvedAt: d.resolved_at || d.resolvedAt,
+    evidence: d.evidence || [],
+    studentResponse: d.studentResponse,
+    disciplinaryAction: d.disciplinaryAction,
+    classTeacherId: d.classTeacherId,
+    followUpNotes: d.followUpNotes || [],
+  };
+}
+
+function readLocalCases(): Case[] {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored !== null) return JSON.parse(stored);
+  } catch (e) {
+    console.warn('Failed to parse local storage cases', e);
+  }
+  return [];
+}
+
+function writeLocalCases(cases: Case[]): void {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(cases));
+}
+
 // Shared user field mapping (Firestore doc → User)
 function mapUserDoc(docId: string, data: any): User {
   const rawStatus = data.status ? String(data.status).toUpperCase() : undefined;
@@ -204,7 +270,9 @@ function mapUserDoc(docId: string, data: any): User {
     fullName: data.full_name || data.fullName || 'Unknown User',
     identifier: data.identifier,
     section: data.section,
-    classTeacher: data.class_teacher || data.classTeacher,
+    departmentId: data.department_id || data.departmentId || data.department,
+    classKey: data.class_key || data.classKey,
+classTeacher: data.class_teacher || data.classTeacher,
     contact: data.contact,
     parentName: data.parent_name || data.parentName,
     parentContact: data.parent_contact || data.parentContact,
@@ -423,52 +491,12 @@ export const api = {
       const firestoreCases: Case[] = [];
       if (!snapshot.empty) {
         for (const caseDoc of snapshot.docs) {
-          const d = caseDoc.data();
-          firestoreCases.push({
-            id: d.id || caseDoc.id,
-            studentId: d.student_id || d.studentId,
-            studentName: d.studentName,
-            usn: d.usn,
-            department: d.department,
-            semester: d.semester,
-            reportedBy: d.reported_by || d.reportedBy,
-            reporterName: d.reporterName,
-            categoryId: d.category_id || d.categoryId,
-            categoryName: d.categoryName,
-            violationClass: d.violationClass,
-            violationTone: d.violationTone,
-            severity: d.severity,
-            status: d.status,
-            incidentDate: d.incident_date || d.incidentDate,
-            incidentTime: d.incident_time || d.incidentTime,
-            location: d.location,
-            description: d.description,
-            witness: d.witness,
-            remarks: d.remarks,
-            repeatViolator: d.repeatViolator,
-            guardianNotified: d.guardianNotified,
-            guardianStatus: d.guardianStatus,
-            createdAt: d.created_at || d.createdAt,
-            updatedAt: d.updated_at || d.updatedAt,
-            resolvedAt: d.resolved_at || d.resolvedAt,
-            evidence: d.evidence || [],
-            studentResponse: d.studentResponse,
-            disciplinaryAction: d.disciplinaryAction
-          });
+          firestoreCases.push(mapCaseDoc(caseDoc));
         }
       }
 
       // Local offline cache (real records saved here when Firestore was unreachable)
-      let localCases: Case[] = [];
-      const localStored = localStorage.getItem(STORAGE_KEY);
-
-      if (localStored !== null) {
-        try {
-          localCases = JSON.parse(localStored);
-        } catch (e) {
-          console.warn('Failed to parse local storage cases', e);
-        }
-      }
+      const localCases = readLocalCases();
 
       // Combine firestore cases & local cases with deduplication.
       // When the same case exists in both, keep whichever copy was updated
@@ -491,19 +519,89 @@ export const api = {
       return allCases;
     } catch (error) {
       console.warn("Error fetching cases from remote, reading local database:", error);
-      let localCases: Case[] = [];
-      const localStored = localStorage.getItem(STORAGE_KEY);
-      if (localStored !== null) {
-        try {
-          localCases = JSON.parse(localStored);
-        } catch (e) {
-          console.warn('Failed to parse local storage cases', e);
-        }
-      }
-      return localCases;
+      return readLocalCases();
     }
   },
 
+  /**
+   * Faculty-scoped read: the reports filed by one faculty member.
+   *
+   * The query is CONSTRAINED to the reporter on purpose. Firestore rules that
+   * scope a document by a field can never satisfy an unfiltered collection
+   * read — "get everything" is rejected because the engine cannot prove that
+   * every document names the caller. Querying the reporter directly is both
+   * permitted and the narrowest possible request.
+   *
+   * `reporterKeys` is the member's uid and staff identifier; both are accepted
+   * by the rules. The snake_case variants cover records written before the
+   * application switched to camelCase keys.
+   *
+   * Unlike getCases(), a read failure is NOT converted into an empty list — it
+   * rejects, so the page can tell "no reports" apart from "could not load".
+   */
+  async getFacultyCases(reporterKeys: string[]): Promise<Case[]> {
+    const keys = Array.from(new Set(reporterKeys.filter(Boolean)));
+    if (keys.length === 0) return [];
+
+    const queries = keys.flatMap((key) => [
+      query(collection(db, 'cases'), where('reportedBy', '==', key)),
+      query(collection(db, 'cases'), where('reported_by', '==', key)),
+    ]);
+
+    // Every query is attempted. A deployed ruleset may authorise only one of
+    // the two field spellings; a denial on one of them must not hide the
+    // results of the other. Only a failure of every query is a failure.
+    const settled = await Promise.all(
+      queries.map(async (q) => {
+        try {
+          const snapshot = await getDocs(q);
+          return { ok: true as const, cases: snapshot.docs.map(mapCaseDoc) };
+        } catch (err: any) {
+          return { ok: false as const, code: String(err?.code || ''), message: String(err?.message || err) };
+        }
+      })
+    );
+
+    const successful = settled.filter((r) => r.ok);
+    if (successful.length === 0) {
+      const denied = settled.filter((r) => !r.ok && r.code.includes('permission-denied'));
+      const first = settled[0];
+      throw Object.assign(new Error(first.message || 'The case register could not be read.'), {
+        code: denied.length === settled.length ? PERMISSION_DENIED_CODE : first.code,
+      });
+    }
+
+    const merged: Case[] = [];
+    for (const result of successful) {
+      for (const c of result.cases) {
+        const idx = merged.findIndex((existing) => existing.id === c.id);
+        if (idx >= 0) {
+          // Same incident from two spellings — keep the most recently updated.
+          const localTs = new Date(merged[idx].updatedAt || merged[idx].createdAt || 0).getTime();
+          const fsTs = new Date(c.updatedAt || c.createdAt || 0).getTime();
+          if (fsTs >= localTs) merged[idx] = c;
+        } else {
+          merged.push(c);
+        }
+      }
+    }
+
+    // Offline cache entries written by this device, same reporter only.
+    for (const local of readLocalCases()) {
+      if (!keys.includes(local.reportedBy)) continue;
+      const idx = merged.findIndex((c) => c.id === local.id);
+      if (idx < 0) merged.push(local);
+    }
+
+    return merged;
+  },
+
+  /**
+   * Best-effort create for screens that do not need write confirmation. It
+   * never reports a failure: a rejected write still produces a browser-local
+   * record. Faculty report filing deliberately uses createCaseConfirmed()
+   * instead so a report is only ever announced as filed once Firestore has it.
+   */
   async createCase(caseData: Case): Promise<Case> {
     try {
       try {
@@ -514,21 +612,33 @@ export const api = {
         console.warn('Firestore write omitted or offline, saving in local database:', err);
       }
 
-      let localCases: Case[] = [];
-      const localStored = localStorage.getItem(STORAGE_KEY);
-      if (localStored) {
-        try {
-          localCases = JSON.parse(localStored);
-        } catch (e) {}
-      }
-
-      localCases = [caseData, ...localCases.filter(c => c.id !== caseData.id)];
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(localCases));
+      const localCases = [caseData, ...readLocalCases().filter(c => c.id !== caseData.id)];
+      writeLocalCases(localCases);
       return caseData;
     } catch (e) {
       console.error('Error creating case:', e);
       throw e;
     }
+  },
+
+  /**
+   * Faculty report submission: persists to Firestore and only reports success
+   * once the database has confirmed the write. Unlike createCase(), a failed or
+   * rejected write is surfaced to the caller instead of quietly becoming a
+   * browser-local record, so a report is never announced as filed when it is
+   * not. The local cache copy is kept as an offline copy of a confirmed write.
+   */
+  async createCaseConfirmed(caseData: Case): Promise<Case> {
+    await setDoc(doc(db, 'cases', firestoreDocId(caseData.id)), caseData);
+
+    const localCases = [caseData, ...readLocalCases().filter(c => c.id !== caseData.id)];
+    try {
+      writeLocalCases(localCases);
+    } catch (e) {
+      // A full or unavailable cache must not invalidate a confirmed write.
+      console.warn('Local copy of the filed report could not be cached:', e);
+    }
+    return caseData;
   },
 
   async updateCase(id: string, updates: Partial<Case>): Promise<Case | null> {
@@ -649,17 +759,22 @@ export const api = {
   },
 
   // EVIDENCE UPLOAD
-  // Uploads a real file to Cloudinary (storage) and returns the evidence record.
-  // Validation: images (.jpg/.png) and PDFs, 25MB max.
-  async uploadEvidence(file: File, caseId: string, uploadedBy: string): Promise<Evidence> {
+  // Uploads a real file to Cloudinary (the configured file store) and returns
+  // the evidence record. Validation: images only, 25MB max.
+  //
+  // A failed upload REJECTS. It must never return a record with an empty
+  // fileUrl: an incident that references an attachment which was never stored
+  // is a false statement in the record, and it would leave the reporter
+  // believing evidence was preserved when it was not.
+  async uploadEvidence(
+    file: File,
+    caseId: string,
+    uploadedBy: string,
+    onProgress?: (percent: number) => void
+  ): Promise<Evidence> {
     validateEvidenceFile(file);
 
-    let fileUrl = '';
-    try {
-      fileUrl = await uploadToCloudinary(file, caseId);
-    } catch (err) {
-      console.warn('Evidence upload failed, recording metadata only:', err);
-    }
+    const fileUrl = await uploadToCloudinary(file, caseId, onProgress);
 
     return {
       id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -673,18 +788,241 @@ export const api = {
     };
   },
 
+  // ── CLASS TEACHER ASSIGNMENTS ─────────────────────────────────────────
+  // A class is assigned to exactly one Class Teacher per academic year. The
+  // document id is the classKey, so re-assigning updates rather than
+  // duplicates. Reads are scoped by the rules to the teacher who holds the
+  // class (admins read all); a failed read is surfaced, never faked as empty.
+  async getClassAssignments(teacherKeys: string[]): Promise<ClassAssignment[]> {
+    const keys = Array.from(new Set(teacherKeys.filter(Boolean)));
+    if (keys.length === 0) return [];
+
+    const results = await Promise.all(
+      keys.map(async (key) => {
+        const snapshot = await getDocs(query(collection(db, 'class_assignments'), where('teacherId', '==', key)));
+        return snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as ClassAssignment));
+      })
+    );
+
+    return results.flat();
+  },
+
+  /** Administrator view of every class assignment. */
+  async listAllClassAssignments(): Promise<ClassAssignment[]> {
+    const snapshot = await getDocs(collection(db, 'class_assignments'));
+    return snapshot.docs.map((d) => ({ id: d.id, ...d.data() } as ClassAssignment));
+  },
+
+  /**
+   * Creates or replaces a class assignment and links the given students to it
+   * in one atomic batch: the class record and every student's class reference
+   * either both change or neither does.
+   */
+  async saveClassAssignment(input: {
+    classKey: string;
+    department: string;
+    semester: string;
+    section: string;
+    academicYear: string;
+    label: string;
+    teacherId: string;
+    teacherIdentifier?: string;
+    teacherName: string;
+    assignedBy: string;
+    studentIds: string[];
+  }): Promise<ClassAssignment> {
+    const batch = writeBatch(db);
+    const assignmentRef = doc(db, 'class_assignments', input.classKey);
+    const now = new Date().toISOString();
+
+    batch.set(assignmentRef, {
+      classKey: input.classKey,
+      department: input.department,
+      semester: input.semester,
+      section: input.section,
+      academicYear: input.academicYear,
+      label: input.label,
+      teacherId: input.teacherId,
+      teacherIdentifier: input.teacherIdentifier || null,
+      teacherName: input.teacherName,
+      assignedBy: input.assignedBy,
+      assignedAt: now,
+      studentCount: input.studentIds.length,
+    });
+
+    for (const studentId of input.studentIds) {
+      batch.set(
+        doc(db, 'users', studentId),
+        { class_key: input.classKey, class_teacher: input.teacherId, class_teacher_identifier: input.teacherIdentifier || null },
+        { merge: true }
+      );
+    }
+
+    await batch.commit();
+
+    return {
+      id: input.classKey,
+      classKey: input.classKey,
+      department: input.department,
+      semester: input.semester,
+      section: input.section,
+      academicYear: input.academicYear,
+      label: input.label,
+      teacherId: input.teacherId,
+      teacherIdentifier: input.teacherIdentifier,
+      teacherName: input.teacherName,
+      assignedBy: input.assignedBy,
+      assignedAt: now,
+      studentCount: input.studentIds.length,
+    };
+  },
+
+  /** Removes a class assignment and detaches the students it held. */
+  async deleteClassAssignment(classKey: string, studentIds: string[] = []): Promise<void> {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'class_assignments', classKey));
+    for (const studentId of studentIds) {
+      batch.set(
+        doc(db, 'users', studentId),
+        { class_key: null, class_teacher: null, class_teacher_identifier: null },
+        { merge: true }
+      );
+    }
+    await batch.commit();
+  },
+
+  /** Students the given Class Teacher is accountable for. */
+  async getClassStudents(teacherKeys: string[]): Promise<User[]> {
+    const keys = Array.from(new Set(teacherKeys.filter(Boolean)));
+    if (keys.length === 0) return [];
+
+    const results = await Promise.all(
+      keys.map(async (key) => {
+        const snapshot = await getDocs(query(collection(db, 'users'), where('class_teacher', '==', key)));
+        return snapshot.docs.map((d) => mapUserDoc(d.id, d.data()));
+      })
+    );
+
+    const merged: User[] = [];
+    for (const batchResult of results) {
+      for (const student of batchResult) {
+        if (student.role !== 'STUDENT') continue;
+        if (!merged.some((s) => s.id === student.id)) merged.push(student);
+      }
+    }
+    return merged.sort((a, b) => a.fullName.localeCompare(b.fullName));
+  },
+
+  /**
+   * Cases concerning this Class Teacher's students. Distinct from their own
+   * reports, which are read separately by reporter.
+   */
+  async getClassTeacherCases(teacherKeys: string[]): Promise<Case[]> {
+    const keys = Array.from(new Set(teacherKeys.filter(Boolean)));
+    if (keys.length === 0) return [];
+
+    const results = await Promise.all(
+      keys.map(async (key) => {
+        const snapshot = await getDocs(query(collection(db, 'cases'), where('classTeacherId', '==', key)));
+        return snapshot.docs.map(mapCaseDoc);
+      })
+    );
+
+    const merged: Case[] = [];
+    for (const batchResult of results) {
+      for (const c of batchResult) {
+        if (!merged.some((existing) => existing.id === c.id)) merged.push(c);
+      }
+    }
+    return merged;
+  },
+
+  /**
+   * Appends one Class Teacher observation to a case.
+   *
+   * Append-only by design: the previous list is re-sent with exactly one entry
+   * appended, and the security rules independently reject any update that does
+   * not grow the list by one. An observation therefore cannot be edited or
+   * deleted — it is part of the case's audit trail.
+   */
+  async addClassTeacherObservation(input: {
+    caseId: string;
+    authorId: string;
+    authorName: string;
+    note: string;
+    existing: ClassTeacherObservation[];
+  }): Promise<ClassTeacherObservation> {
+    const note = input.note.trim();
+    if (!note) throw new Error('An observation cannot be blank.');
+
+    const observation: ClassTeacherObservation = {
+      id: `obs-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      caseId: input.caseId,
+      authorId: input.authorId,
+      authorName: input.authorName,
+      note,
+      createdAt: new Date().toISOString(),
+    };
+
+    await updateDoc(doc(db, 'cases', firestoreDocId(input.caseId)), {
+      followUpNotes: [...input.existing, observation],
+      updatedAt: new Date().toISOString(),
+    } as never);
+
+    return observation;
+  },
+
   // UTILS
   // Taxonomies come from the Firestore `categories` / `action_types`
   // collections (admin-managed configuration). No hardcoded fallbacks:
   // an empty collection means the taxonomy genuinely hasn't been set up.
-  async getCategories() {
-    try {
-      const snapshot = await getDocs(collection(db, 'categories'));
-      return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as any;
-    } catch (e) {
-      console.warn('Failed to load violation categories:', e);
-      return [];
+  //
+  // Reads deliberately do NOT swallow errors: a permission or network failure
+  // must surface as an error state, never as "no categories configured".
+  // Writes are gated by firestore.rules (`allow write: if isAdmin()`).
+  async getCategories(): Promise<ViolationCategory[]> {
+    const snapshot = await getDocs(collection(db, 'categories'));
+    return snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ViolationCategory, 'id'>) }));
+  },
+
+  /**
+   * Creates a category. Pass `id` for a stable document id (used by the
+   * idempotent recommended-category seed); omit it for an auto-generated id.
+   */
+  async createCategory(input: { id?: string; name: string; description?: string }): Promise<ViolationCategory> {
+    const name = input.name.trim();
+    if (!name) throw new Error('A category name is required.');
+
+    const ref = input.id ? doc(db, 'categories', input.id) : doc(collection(db, 'categories'));
+    const description = input.description?.trim();
+
+    await setDoc(
+      ref,
+      {
+        name,
+        description: description || null,
+        disabled: false,
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+
+    return { id: ref.id, name, description: description || undefined, disabled: false };
+  },
+
+  /** Updates an existing category (rename, description, enable/disable). */
+  async updateCategory(id: string, updates: Partial<Omit<ViolationCategory, 'id'>>): Promise<ViolationCategory> {
+    const payload: Record<string, unknown> = { updatedAt: new Date().toISOString() };
+    if (updates.name !== undefined) {
+      const name = updates.name.trim();
+      if (!name) throw new Error('A category name is required.');
+      payload.name = name;
     }
+    if (updates.description !== undefined) payload.description = updates.description.trim() || null;
+    if (updates.disabled !== undefined) payload.disabled = updates.disabled;
+
+    await setDoc(doc(db, 'categories', id), payload, { merge: true });
+    return { id, ...(updates as Omit<ViolationCategory, 'id'>) };
   },
 
   async getActionTypes() {

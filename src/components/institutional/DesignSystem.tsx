@@ -81,7 +81,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
  * 3. STATUS BADGE
  * Compact institutional badge/pill.
  */
-export type StatusBadgeVariant =
+type StatusBadgeVariant =
   | 'default'
   | 'navy'
   | 'urgent'
@@ -132,7 +132,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
  * 4. VIOLATION CLASS BADGE
  * Soft pastel rectangular badges matching the proctorial incident classification in the screenshot.
  */
-export type ViolationTone = 'orange' | 'purple' | 'red' | 'blue' | 'gray';
+type ViolationTone = 'orange' | 'purple' | 'red' | 'blue' | 'gray';
 
 interface ViolationBadgeProps {
   label: string;

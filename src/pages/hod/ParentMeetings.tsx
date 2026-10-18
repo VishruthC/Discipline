@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useParentMeetings, useUsers } from '../../hooks/useData';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../lib/api';
+import { userFacingError } from '../../lib/errorMessages';
 import { DashboardSkeleton } from '../../components/institutional/DashboardSkeleton';
 import { matchStudentByUsn, StudentOption } from '../../lib/studentSearch';
 import { StudentMatchHint } from '../../components/common/StudentMatchHint';
@@ -183,7 +184,7 @@ export default function ParentMeetings() {
       if (refresh) await refresh();
     } catch (err: any) {
       console.error('Error saving parent meeting:', err);
-      setFormError(`Failed to save: ${err.message || 'unknown error'}`);
+      setFormError(userFacingError(err, 'This parent meeting could not be saved. Please try again.'));
     }
     setIsSaving(false);
   };

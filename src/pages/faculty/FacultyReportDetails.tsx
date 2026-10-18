@@ -2,25 +2,28 @@ import React from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
-import { useCases } from '../../hooks/useData';
-import { ArrowLeft, FileText, User } from 'lucide-react';
+import { useFacultyCases } from '../../hooks/useFacultyCases';
+import { AlertTriangle, ArrowLeft, FileText, User } from 'lucide-react';
 import { CaseStatus } from '../../types';
 import { DashboardSkeleton } from '../../components/institutional/DashboardSkeleton';
+import { facultyStatusLabel, severityLabel } from '../../lib/facultyCases';
 
 const getStatusBadge = (status: CaseStatus) => {
   switch (status) {
     case 'REPORTED':
     case 'HOD_REVIEW':
-      return <Badge variant="secondary">Under HOD Review</Badge>;
+      return <Badge variant="secondary">Awaiting HOD review</Badge>;
     case 'AWAITING_STUDENT_RESPONSE':
-      return <Badge variant="warning">Awaiting Student Response</Badge>;
+      return <Badge variant="warning">Awaiting student response</Badge>;
     case 'STUDENT_RESPONSE_SUBMITTED':
     case 'COMMITTEE_REVIEW':
-      return <Badge variant="info">Under Committee Review</Badge>;
+      return <Badge variant="info">Under committee review</Badge>;
+    case 'ACTION_ASSIGNED':
+      return <Badge variant="info">Decision recorded — action pending</Badge>;
     case 'RESOLVED':
-      return <Badge variant="success">Resolved</Badge>;
+      return <Badge variant="success">Closed — decision recorded</Badge>;
     default:
-      return <Badge variant="secondary">{status.replace(/_/g, ' ')}</Badge>;
+      return <Badge variant="outline">{facultyStatusLabel(status)}</Badge>;
   }
 };
 
@@ -28,19 +31,43 @@ export default function FacultyReportDetails() {
   const params = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { cases, loading } = useCases();
+  const { cases, loading, error, refresh } = useFacultyCases();
   if (loading) return <DashboardSkeleton />;
 
   const rawId = params['*'] || params.id || location.pathname.split('/faculty/reports/')[1] || '';
   const decodedId = decodeURIComponent(rawId);
+  // The list only ever contains this member's own reports, so a case outside
+  // it is genuinely not theirs — no separate authorisation path exists.
   const caseData = cases.find(
     (c) => c.id === decodedId || c.id === rawId || c.id.toLowerCase() === decodedId.toLowerCase()
   );
 
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center p-12 text-center space-y-3" role="alert">
+        <AlertTriangle className="w-8 h-8 text-[#dc2626] dark:text-[#f87171]" />
+        <p className="text-gray-900 dark:text-[#f5f5f5] font-medium">This report could not be loaded</p>
+        <p className="text-sm text-gray-500 dark:text-[#a1a1aa] max-w-md">
+          Nothing is being reported as missing. Check your connection and try again.
+        </p>
+        <button
+          type="button"
+          onClick={() => void refresh?.()}
+          className="px-3 py-1.5 text-xs font-bold rounded-[6px] bg-[#08215c] dark:bg-[#333333] text-white hover:bg-[#061845] dark:hover:bg-[#444444] cursor-pointer"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
   if (!caseData) {
     return (
-      <div className="flex flex-col items-center justify-center p-12 text-center">
-        <p className="text-gray-900 font-medium">Report not found</p>
+      <div className="flex flex-col items-center justify-center p-12 text-center space-y-2">
+        <p className="text-gray-900 dark:text-[#f5f5f5] font-medium">Report not found</p>
+        <p className="text-sm text-gray-500 dark:text-[#a1a1aa] max-w-md">
+          This case is not among the reports you filed. Reports filed by other members are not accessible here.
+        </p>
         <Button variant="link" onClick={() => navigate('/faculty/reports')}>Return to reports</Button>
       </div>
     );
@@ -63,7 +90,7 @@ export default function FacultyReportDetails() {
             <p className="text-sm text-gray-500 dark:text-[#a1a1aa] mt-1">ID: {caseData.id}</p>
           </div>
           <div className="flex items-center gap-3">
-            <Badge variant={caseData.severity === 'MINOR' ? 'outline' : 'destructive'}>{caseData.severity}</Badge>
+            <Badge variant={caseData.severity === 'MINOR' ? 'outline' : 'destructive'}>{severityLabel(caseData.severity)}</Badge>
             {getStatusBadge(caseData.status)}
           </div>
         </div>
@@ -80,7 +107,15 @@ export default function FacultyReportDetails() {
               </div>
               <div>
                 <p className="text-sm font-medium text-gray-900 dark:text-[#f5f5f5]">{caseData.studentName}</p>
-                <p className="text-xs text-gray-500 dark:text-[#a1a1aa]">Student ID: {caseData.studentId}</p>
+                <p className="text-xs text-gray-500 dark:text-[#a1a1aa]">
+                  {caseData.usn ? `USN: ${caseData.usn}` : `Student ID: ${caseData.studentId}`}
+                </p>
+                {caseData.department && (
+                  <p className="text-xs text-gray-500 dark:text-[#a1a1aa]">
+                    {caseData.department}
+                    {caseData.semester ? ` — ${caseData.semester}` : ''}
+                  </p>
+                )}
               </div>
             </div>
           </section>

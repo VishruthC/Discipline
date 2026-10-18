@@ -32,6 +32,7 @@ import PrincipalDashboard from './pages/principal/PrincipalDashboard';
 import CounsellorDashboard from './pages/counsellor/CounsellorDashboard';
 import CounsellorRecords from './pages/counsellor/CounsellorRecords';
 import ParentMeetings from './pages/hod/ParentMeetings';
+import ClassTeacherDashboard from './pages/classteacher/ClassTeacherDashboard';
 import { UserRole } from './types';
 
 // Protected Route wrapper
@@ -100,7 +101,7 @@ export default function App() {
                   </RoleRoute>
                 } />
                 <Route path="/faculty/report" element={
-                  <RoleRoute roles={['FACULTY', 'HOD', 'ADMIN']}>
+                  <RoleRoute roles={['FACULTY', 'CLASS_TEACHER', 'HOD', 'COMMITTEE', 'ADMIN']}>
                     <ReportViolation />
                   </RoleRoute>
                 } />
@@ -112,6 +113,24 @@ export default function App() {
                 <Route path="/faculty/reports/*" element={
                   <RoleRoute roles={['FACULTY', 'HOD', 'ADMIN']}>
                     <FacultyReportDetails />
+                  </RoleRoute>
+                } />
+
+                {/* Class Teacher Routes — the post-login redirect resolves to
+                    /classteacher, so both spellings are registered */}
+                <Route path="/classteacher" element={
+                  <RoleRoute roles={['CLASS_TEACHER']}>
+                    <ClassTeacherDashboard />
+                  </RoleRoute>
+                } />
+                <Route path="/classteacher/dashboard" element={
+                  <RoleRoute roles={['CLASS_TEACHER']}>
+                    <ClassTeacherDashboard />
+                  </RoleRoute>
+                } />
+                <Route path="/class-teacher" element={
+                  <RoleRoute roles={['CLASS_TEACHER']}>
+                    <ClassTeacherDashboard />
                   </RoleRoute>
                 } />
 

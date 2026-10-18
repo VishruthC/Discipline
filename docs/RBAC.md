@@ -1,25 +1,46 @@
 # College Discipline Monitoring System (CDMS) - Role-Based Access Control (RBAC)
 
 ## 1. Permission Matrix
-| Permission                  | Student | Faculty | Committee | Admin |
-| --------------------------- | :-----: | :-----: | :-------: | :---: |
-| `profile:read_own`          |    ✓    |    ✓    |     ✓     |   ✓   |
-| `profile:update_own`        |    ✓    |    ✓    |     ✓     |   ✓   |
-| `case:create`               |    ✗    |    ✓    |     ✓     |   ✓   |
-| `case:read_own`             |    ✓    |    ✓    |     —     |   —   |
-| `case:read_all`             |    ✗    |    ✗    |     ✓     |   ✓   |
-| `case:update_status`        |    ✗    |    ✗    |     ✓     |   ✓   |
-| `response:create`           |    ✓    |    ✗    |     ✗     |   ✗   |
-| `response:read`             |    ✓    | Limited |     ✓     |   ✓   |
-| `evidence:upload`           | Limited | Limited |  Limited  |   ✓   |
-| `evidence:read`             | Limited | Limited |     ✓     |   ✓   |
-| `committee_notes:read`      |    ✗    |    ✗    |     ✓     |   ✓   |
-| `committee_notes:write`     |    ✗    |    ✗    |     ✓     |   ✓   |
-| `action:create`             |    ✗    |    ✗    |     ✓     |   ✓   |
-| `taxonomy:manage`           |    ✗    |    ✗    |     ✗     |   ✓   |
-| `user:manage`               |    ✗    |    ✗    |     ✗     |   ✓   |
-| `audit:read`                |    ✗    |    ✗    |     ✗     |   ✓   |
-| `analytics:read`            |    ✗    |    ✗    |     ✓     |   ✓   |
+| Permission                  | Student | Faculty | Class Teacher | Committee | Admin |
+| --------------------------- | :-----: | :-----: | :-----------: | :-------: | :---: |
+| `profile:read_own`          |    ✓    |    ✓    |       ✓       |     ✓     |   ✓   |
+| `profile:update_own`        |    ✓    |    ✓    |       ✓       |     ✓     |   ✓   |
+| `case:create`               |    ✗    |    ✓    |       ✓       |     ✓     |   ✓   |
+| `case:read_own`             |    ✓    |    ✓    |       ✓       |     —     |   —   |
+| `case:read_class`           |    ✗    |    ✗    |       ✓       |     ✓     |   ✓   |
+| `case:read_all`             |    ✗    |    ✗    |       ✗       |     ✓     |   ✓   |
+| `case:update_status`        |    ✗    |    ✗    |       ✗       |     ✓     |   ✓   |
+| `case:add_observation`      |    ✗    |    ✗    |       ✓       |     —     |   —   |
+| `response:create`           |    ✓    |    ✗    |       ✗       |     ✗     |   ✗   |
+| `response:read`             |    ✓    | Limited |    Limited    |     ✓     |   ✓   |
+| `evidence:upload`           | Limited | Limited |    Limited    |  Limited  |   ✓   |
+| `evidence:read`             | Limited | Limited |    Limited    |     ✓     |   ✓   |
+| `committee_notes:read`      |    ✗    |    ✗    |       ✗       |     ✓     |   ✓   |
+| `committee_notes:write`     |    ✗    |    ✗    |       ✗       |     ✓     |   ✓   |
+| `action:create`             |    ✗    |    ✗    |       ✗       |     ✓     |   ✓   |
+| `taxonomy:manage`           |    ✗    |    ✗    |       ✗       |     ✗     |   ✓   |
+| `class:assign`              |    ✗    |    ✗    |       ✗       |     ✗     |   ✓   |
+| `user:manage`               |    ✗    |    ✗    |       ✗       |     ✗     |   ✓   |
+| `audit:read`                |    ✗    |    ✗    |       ✗       |     ✗     |   ✓   |
+| `analytics:read`            |    ✗    |    ✗    |       ✗       |     ✓     |   ✓   |
+
+### Class Teacher (in detail)
+A Class Teacher is staff, accountable for one or more classes in one academic year.
+
+* **Sees only their own scope.** `class_assignments` where `teacherId` is theirs,
+  students where `class_teacher` is theirs, and cases where `classTeacherId`
+  is theirs. An unfiltered query over `cases` is refused by the engine.
+* **Files reports.** `case:create` against any registered student, exactly as
+  Faculty may.
+* **Never decides.** `case:update_status`, `action:create` and
+  `committee_notes:*` are unavailable to the role by construction.
+* **Observes, never rewrites.** `case:add_observation` appends exactly one
+  entry to `followUpNotes`. The rule compares the list size before and after,
+  so an existing observation can be neither edited nor deleted, and no other
+  field on the case is writable through this path. The trail therefore keeps
+  who observed what, and when.
+* **Not a monitor.** The role is deliberately absent from `isMonitor()` and
+  `isCaseManager()`, so it gains no system-wide visibility.
 
 ## 2. Permission Naming
 Permissions follow the `<resource>:<action>` convention.
@@ -40,6 +61,11 @@ Permissions follow the `<resource>:<action>` convention.
   * Cannot access `committee_reviews` under any circumstance.
 * **Faculty:**
   * Can read `cases` ONLY IF `cases.reported_by == auth.user.id`.
+* **Class Teacher:**
+  * Can read `cases` ONLY IF `cases.class_teacher_id == auth.user.id` (their own students), or if they filed the report.
+  * Can read `class_assignments` ONLY IF the assignment names them as teacher.
+  * Can create cases. Cannot update a case except to append one observation to a case about their own student.
+  * Has no access to `committee_reviews`, `disciplinary_actions` or `counselling_records`.
 * **Committee:**
   * Can read all `cases`.
   * Can read/write `committee_reviews`.

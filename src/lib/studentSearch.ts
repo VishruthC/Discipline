@@ -6,8 +6,11 @@ export interface StudentOption {
   fullName: string;
   email?: string;
   section?: string;
-  contact?: string;
+  /** Department code from the registered record, when the record carries one. */
+  department?: string;
+  /** Class Teacher of the student, from the class-assignment record. */
   classTeacher?: string;
+  contact?: string;
   parentName?: string;
   parentContact?: string;
   status?: string;
@@ -34,8 +37,9 @@ export function searchStudents(query: string, users: User[]): StudentOption[] {
       fullName: u.fullName,
       email: u.email,
       section: u.section,
-      contact: u.contact,
+      department: u.departmentId,
       classTeacher: u.classTeacher,
+      contact: u.contact,
       parentName: u.parentName,
       parentContact: u.parentContact,
       status: u.status,

@@ -32,6 +32,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobile, onClose }) => {
         return 'Discipline Committee';
       case 'FACULTY':
         return 'Faculty Member';
+      case 'CLASS_TEACHER':
+        return 'Class Teacher';
       case 'HOD':
         return 'Head of Department';
       case 'PRINCIPAL':
@@ -54,6 +56,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobile, onClose }) => {
       { name: 'Dashboard', path: '/faculty/dashboard', icon: LayoutDashboard },
       { name: 'Report Violation', path: '/faculty/report', icon: ShieldAlert },
       { name: 'My Reports', path: '/faculty/reports', icon: FileText },
+    ],
+    CLASS_TEACHER: [
+      { name: 'My Classes', path: '/classteacher/dashboard', icon: LayoutDashboard },
+      { name: 'Report Incident', path: '/faculty/report', icon: ShieldAlert },
     ],
     HOD: [
       { name: 'Dashboard', path: '/hod/dashboard', icon: LayoutDashboard },

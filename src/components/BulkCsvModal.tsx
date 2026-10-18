@@ -16,22 +16,23 @@ import {
   Trash2
 } from 'lucide-react';
 import { db } from '../lib/firebase';
+import { userFacingError } from '../lib/errorMessages';
 import { writeBatch, doc, collection } from 'firebase/firestore';
 
-export interface ParsedUserRow {
+interface ParsedUserRow {
   index: number;
   fullName: string;
   email: string;
-  role: 'student' | 'faculty' | 'committee' | 'admin';
+  role: 'student' | 'faculty' | 'classteacher' | 'committee' | 'admin';
   identifier: string;
   isValid: boolean;
   error?: string;
 }
 
-export function validateUserRow(
+function validateUserRow(
   fullName: string,
   email: string,
-  role: 'student' | 'faculty' | 'committee' | 'admin',
+  role: 'student' | 'faculty' | 'classteacher' | 'committee' | 'admin',
   identifier: string
 ): { isValid: boolean; error: string } {
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -67,7 +68,7 @@ export function BulkCsvModal({ isOpen, onClose, onSuccess }: BulkCsvModalProps) 
   const [editForm, setEditForm] = useState<{
     fullName: string;
     email: string;
-    role: 'student' | 'faculty' | 'committee' | 'admin';
+    role: 'student' | 'faculty' | 'classteacher' | 'committee' | 'admin';
     identifier: string;
   }>({
     fullName: '',
@@ -202,8 +203,11 @@ export function BulkCsvModal({ isOpen, onClose, onSuccess }: BulkCsvModalProps) 
       const identifier = (parts[idIdx] || '').trim();
 
       // Normalize role
-      let role: 'student' | 'faculty' | 'committee' | 'admin' = 'student';
-      if (rawRole.includes('fac') || rawRole === 'teacher') {
+      let role: 'student' | 'faculty' | 'classteacher' | 'committee' | 'admin' = 'student';
+      if (rawRole.includes('class') || rawRole.includes('classteacher')) {
+        // Checked before "fac"/"teacher" so "class teacher" is not read as faculty.
+        role = 'classteacher';
+      } else if (rawRole.includes('fac') || rawRole === 'teacher') {
         role = 'faculty';
       } else if (rawRole.includes('com') || rawRole === 'committee member') {
         role = 'committee';
@@ -361,11 +365,9 @@ export function BulkCsvModal({ isOpen, onClose, onSuccess }: BulkCsvModalProps) 
       onClose();
     } catch (err: any) {
       console.error("Bulk import failed:", err);
-      if (err.code === 'permission-denied') {
-        setErrorMessage("Permission Denied: Your Firestore rules are blocking writes. Please update rules in Firebase Console.");
-      } else {
-        setErrorMessage(`Failed to import users: ${err.message || 'Unknown database error'}`);
-      }
+      setErrorMessage(
+        userFacingError(err, 'These people could not be added. Nothing was changed — please check the file and try again.')
+      );
     } finally {
       setIsSubmitting(false);
     }

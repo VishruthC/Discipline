@@ -7,6 +7,7 @@ import { LogIn, AlertCircle, AlertTriangle, Building2, Scale, Lock, Sun, Moon } 
 import { auth } from '../../lib/firebase';
 import { LoadingScreen } from '../../components/common/LoadingScreen';
 import { LegalLinks } from '../../components/common/LegalLinks';
+import { userFacingError } from '../../lib/errorMessages';
 
 export default function Login() {
   const { user, login, authNotice } = useAuth();
@@ -31,15 +32,17 @@ export default function Login() {
       setIsLoggingIn(false);
     } catch (err: any) {
       console.error("Caught login error in component:", err);
-      if (err?.code === 'auth/invalid-api-key') {
-        setError("Firebase configuration error: Invalid API key. Please check your environment variables.");
-      } else if (err?.code === 'auth/unauthorized-domain') {
-        setError("Firebase configuration error: Unauthorized domain. Please add this preview URL to your Firebase Console under Authentication > Settings > Authorized domains.");
-      } else if (err?.code === 'auth/popup-closed-by-user') {
-        setError("Sign-in popup was closed before completing the login.");
-      } else {
-        setError(err?.message || "Failed to sign in with Google.");
-      }
+      // Never show the raw sign-in error: it can carry SDK codes, project ids
+      // and configuration instructions that mean nothing to a student or
+      // member of staff.
+      setError(
+        userFacingError(
+          err,
+          err?.code === 'auth/popup-closed-by-user'
+            ? 'The sign-in window was closed before it finished. Please try again.'
+            : 'We could not sign you in just now. Please try again, and contact IT Support if it keeps happening.'
+        )
+      );
       setIsLoggingIn(false);
     }
   };

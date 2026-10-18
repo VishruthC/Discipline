@@ -1,5 +1,5 @@
 import * as React from "react"
-import { cn } from "@/src/lib/utils"
+import { cn } from "../../lib/utils"
 
 const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableElement>>(({ className, ...props }, ref) => (
   <div className="relative w-full overflow-auto">
@@ -18,11 +18,6 @@ const TableBody = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes
 ))
 TableBody.displayName = "TableBody"
 
-const TableFooter = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(({ className, ...props }, ref) => (
-  <tfoot ref={ref} className={cn("border-t border-gray-200 dark:border-[#333333] bg-gray-100/50 dark:bg-[#202020] font-medium [&>tr]:last:border-b-0", className)} {...props} />
-))
-TableFooter.displayName = "TableFooter"
-
 const TableRow = React.forwardRef<HTMLTableRowElement, React.HTMLAttributes<HTMLTableRowElement>>(({ className, ...props }, ref) => (
   <tr ref={ref} className={cn("border-b border-gray-200 dark:border-[#333333] transition-colors hover:bg-gray-100/50 dark:hover:bg-[#262626] data-[state=selected]:bg-gray-100 dark:data-[state=selected]:bg-[#2c2c2c]", className)} {...props} />
 ))
@@ -38,18 +33,11 @@ const TableCell = React.forwardRef<HTMLTableCellElement, React.TdHTMLAttributes<
 ))
 TableCell.displayName = "TableCell"
 
-const TableCaption = React.forwardRef<HTMLTableCaptionElement, React.HTMLAttributes<HTMLTableCaptionElement>>(({ className, ...props }, ref) => (
-  <caption ref={ref} className={cn("mt-4 text-sm text-gray-500 dark:text-[#a1a1aa]", className)} {...props} />
-))
-TableCaption.displayName = "TableCaption"
-
 export {
   Table,
   TableHeader,
   TableBody,
-  TableFooter,
   TableRow,
   TableHead,
   TableCell,
-  TableCaption,
 }

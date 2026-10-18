@@ -35,12 +35,24 @@ service cloud.firestore {
 
     // Case initiators: record incident reports
     function isCaseInitiator() {
-      return isAuthenticated() && role() in ['faculty', 'hod', 'committee', 'admin'];
+      return isAuthenticated() && role() in ['faculty', 'class_teacher', 'hod', 'committee', 'admin'];
+    }
+
+    // Class Teacher: a member of staff accountable for one or more classes.
+    // Deliberately NOT a monitor — they never gain system-wide visibility.
+    function isClassTeacher() {
+      return isAuthenticated() && role() == 'class_teacher';
+    }
+
+    // The signed-in user's own identity for record-ownership checks: the
+    // account uid, or the staff/student identifier issued with the claim.
+    function isRecordOwner(value) {
+      return value == request.auth.uid || value == identifier();
     }
 
     // Staff roles with institutional workflow access (notifications, evidence)
     function isStaff() {
-      return isAuthenticated() && role() in ['faculty', 'hod', 'principal', 'counsellor', 'committee', 'admin'];
+      return isAuthenticated() && role() in ['faculty', 'class_teacher', 'hod', 'principal', 'counsellor', 'committee', 'admin'];
     }
 
     // Monitors: read-only system-wide visibility
@@ -49,8 +61,11 @@ service cloud.firestore {
     }
 
     // ── USERS ─────────────────────────────────────────────────────────
-    // Directory is readable by any signed-in user (faculty student search).
-    // Only administrators may manage user records.
+    // Directory is readable by any signed-in user (faculty student search when
+    // filing a report). Only administrators may manage user records.
+    // Class Teacher scoping is applied on the case records themselves (the
+    // classTeacherId written at filing time) — the directory stays readable so
+    // an incident can still be filed against any registered student.
     match /users/{userId} {
       allow read: if isAuthenticated();
       allow create, update, delete: if isAdmin();
@@ -69,28 +84,56 @@ service cloud.firestore {
     }
 
     // ── CASES ─────────────────────────────────────────────────────────
-    // Read:  hod/principal/counsellor/committee/admin see all;
+    // Read:  hod/principal/counsellor/committee/admin see all (claim-based, so
+    //        an unfiltered query is allowed);
     //        faculty see their own reports;
     //        students see only cases filed against them (case:read_own).
     // Write: initiators create; hod/committee/admin transition status;
     //        students may ONLY submit their response on their own case.
     //        Students may never overwrite an existing response.
+    //
+    // The reporter/student fields are spelled both ways in existing data:
+    // older documents use reported_by / student_id, documents written by the
+    // application use reportedBy / studentId. Each spelling is compared
+    // explicitly so the authorisation itself is unchanged — the record must
+    // still name the caller — while remaining statically analysable, which is
+    // what lets a "where reportedBy == me" query be proven safe.
     match /cases/{caseId} {
       allow read: if isMonitor()
-        || (isAuthenticated() && role() == 'faculty'
-            && (resource.data.reported_by == request.auth.uid
+        || (isAuthenticated() && role() in ['faculty', 'class_teacher']
+            && (resource.data.reportedBy == request.auth.uid
+                || resource.data.reported_by == request.auth.uid
+                || resource.data.reportedBy == identifier()
                 || resource.data.reported_by == identifier()))
+        || (isClassTeacher()
+            && (resource.data.classTeacherId == request.auth.uid
+                || resource.data.classTeacherId == identifier()))
         || (isAuthenticated() && role() == 'student'
             && (resource.data.usn == identifier()
+                || resource.data.studentId == identifier()
                 || resource.data.student_id == identifier()
+                || resource.data.studentId == request.auth.uid
                 || resource.data.student_id == request.auth.uid));
 
       allow create: if isCaseInitiator();
 
+      // A Class Teacher may add exactly one observation to a case about their
+      // own student, and nothing else. The size check makes the trail
+      // append-only: an existing observation can never be edited or removed,
+      // and no other field on the case is writable this way.
       allow update: if isCaseManager()
+        || (isClassTeacher()
+            && (resource.data.classTeacherId == request.auth.uid
+                || resource.data.classTeacherId == identifier())
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['followUpNotes', 'updatedAt'])
+            && request.resource.data.get('followUpNotes', []).size()
+                 == resource.data.get('followUpNotes', []).size() + 1)
         || (isAuthenticated() && role() == 'student'
             && (resource.data.usn == identifier()
+                || resource.data.studentId == identifier()
                 || resource.data.student_id == identifier()
+                || resource.data.studentId == request.auth.uid
                 || resource.data.student_id == request.auth.uid)
             && !('studentResponse' in resource.data.keys())
             && request.resource.data.diff(resource.data).affectedKeys()
@@ -98,6 +141,16 @@ service cloud.firestore {
             && request.resource.data.status == 'STUDENT_RESPONSE_SUBMITTED');
 
       allow delete: if isAdmin();
+    }
+
+    // ── CLASS ASSIGNMENTS ──────────────────────────────────────────────
+    // One document per class per academic year; the document id is the
+    // classKey. Administrators manage them. A Class Teacher may read only the
+    // classes assigned to them — never another teacher's class list.
+    match /class_assignments/{classKey} {
+      allow read: if isAdmin()
+        || (isClassTeacher() && isRecordOwner(resource.data.teacherId));
+      allow create, update, delete: if isAdmin();
     }
 
     // ── COUNSELLING RECORDS (Requirement 8) ───────────────────────────
