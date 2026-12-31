@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
-import { useParentMeetings, useUsers } from '../../hooks/useData';
+﻿import React, { useState } from 'react';
+import { useParentMeetings, useUsers, useCases } from '../../hooks/useData';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../lib/api';
 import { userFacingError } from '../../lib/errorMessages';
 import { DashboardSkeleton } from '../../components/institutional/DashboardSkeleton';
+import { LinkedCase } from '../../components/institutional/LinkedCase';
+import { isMeetingFollowUpDue, isMeetingOverdue, isMeetingPending } from '../../lib/parentMeetings';
 import { matchStudentByUsn, StudentOption } from '../../lib/studentSearch';
 import { StudentMatchHint } from '../../components/common/StudentMatchHint';
 import { StudentUsnInput } from '../../components/common/StudentUsnInput';
@@ -24,7 +26,7 @@ import {
   Clock,
   Users
 } from 'lucide-react';
-import { ParentMeeting } from '../../types';
+import { ParentMeeting, Case } from '../../types';
 
 const emptyForm = {
   id: '',
@@ -38,13 +40,15 @@ const emptyForm = {
   discussion: '',
   actionTaken: '',
   followUpDate: '',
-  remarks: ''
+  remarks: '',
+  caseId: ''
 };
 
 export default function ParentMeetings() {
   const { user } = useAuth();
   const { meetings, loading, refresh } = useParentMeetings();
   const { users } = useUsers();
+  const { cases } = useCases();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [attendanceTab, setAttendanceTab] = useState<'ALL' | 'ATTENDED' | 'PENDING'>('ALL');
@@ -57,6 +61,58 @@ export default function ParentMeetings() {
   const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [formData, setFormData] = useState(emptyForm);
   const [matchedStudent, setMatchedStudent] = useState<StudentOption | null>(null);
+  const [selectedCase, setSelectedCase] = useState<Case | null>(null);
+  const [caseQuery, setCaseQuery] = useState('');
+
+  // Case references are looked up once per render; the table and the form
+  // both resolve the same case id the same way.
+  const caseById = new Map(cases.map(c => [c.id, c]));
+  const casePath = (caseId: string) =>
+    user?.role === 'ADMIN'
+      ? `/admin/cases/${encodeURIComponent(caseId)}`
+      : `/hod/review/${encodeURIComponent(caseId)}`;
+
+  // Resolve the link from record state as well as picker state, so a record
+  // opened before the case list finishes loading still shows its case.
+  const linkedCase = selectedCase ?? (formData.caseId ? caseById.get(formData.caseId) ?? null : null);
+
+  // Once a student is on the form, only that student's cases can be linked.
+  // This prevents a meeting from being attached to another student's case.
+  const linkableCases = cases.filter((c) => {
+    if (!formData.studentUsn.trim()) return true;
+    const usn = (c.usn || c.studentId || '').trim().toUpperCase();
+    return usn === formData.studentUsn.trim().toUpperCase();
+  });
+
+  const caseMatchesQuery = (c: Case) => {
+    const query = caseQuery.trim().toLowerCase();
+    if (!query) return false;
+    return [c.id, c.categoryName, c.studentName, c.usn].some((value) =>
+      (value || '').toLowerCase().includes(query)
+    );
+  };
+
+  const matchingCases = linkableCases.filter(caseMatchesQuery).slice(0, 8);
+
+  const clearCaseLink = () => {
+    setSelectedCase(null);
+    setFormData(prev => ({ ...prev, caseId: '' }));
+    setCaseQuery('');
+  };
+
+  // Choosing a case fills the student from that case, so a meeting can never
+  // be recorded against one student while linked to another student's case.
+  const chooseCase = (c: Case) => {
+    setSelectedCase(c);
+    setFormData(prev => ({
+      ...prev,
+      caseId: c.id,
+      studentUsn: c.usn || prev.studentUsn,
+      studentName: c.studentName || prev.studentName,
+    }));
+    if (c.usn) setMatchedStudent(matchStudentByUsn(c.usn, users));
+    setCaseQuery('');
+  };
 
   // Auto-fill from registered records: student name plus any parent details
   // on file for that student.
@@ -76,14 +132,13 @@ export default function ParentMeetings() {
     return <DashboardSkeleton />;
   }
 
-  const isFollowUpDue = (m: ParentMeeting) =>
-    Boolean(m.followUpDate) && new Date(m.followUpDate!) <= new Date(new Date().toDateString());
+  const isFollowUpDue = (m: ParentMeeting) => isMeetingFollowUpDue(m);
 
   const filtered = meetings
     .filter(m => {
       if (attendanceTab === 'ALL') return true;
       if (attendanceTab === 'ATTENDED') return m.parentAttended === true;
-      return m.parentAttended !== true; // PENDING: no meeting held yet
+      return isMeetingPending(m);
     })
     .filter(m => {
       const q = searchTerm.toLowerCase().trim();
@@ -100,6 +155,8 @@ export default function ParentMeetings() {
   const openAdd = () => {
     setFormData(emptyForm);
     setMatchedStudent(null);
+    setSelectedCase(null);
+    setCaseQuery('');
     setFormError(null);
     setIsEditing(false);
     setIsFormOpen(true);
@@ -118,9 +175,13 @@ export default function ParentMeetings() {
       discussion: m.discussion || '',
       actionTaken: m.actionTaken || '',
       followUpDate: m.followUpDate?.slice(0, 10) || '',
-      remarks: m.remarks || ''
+      remarks: m.remarks || '',
+      caseId: m.caseId || ''
     });
     setMatchedStudent(matchStudentByUsn(m.studentUsn || '', users));
+    const linked = m.caseId ? cases.find(c => c.id === m.caseId) || null : null;
+    setSelectedCase(linked);
+    setCaseQuery('');
     setFormError(null);
     setIsEditing(true);
     setIsFormOpen(true);
@@ -157,7 +218,8 @@ export default function ParentMeetings() {
           discussion: formData.discussion.trim() || undefined,
           actionTaken: formData.actionTaken.trim() || undefined,
           followUpDate: formData.followUpDate || undefined,
-          remarks: formData.remarks.trim() || undefined
+          remarks: formData.remarks.trim() || undefined,
+          caseId: formData.caseId || ''
         });
         setActionNotice({ type: 'success', message: 'Parent meeting updated.' });
       } else {
@@ -174,6 +236,7 @@ export default function ParentMeetings() {
           actionTaken: formData.actionTaken.trim() || undefined,
           followUpDate: formData.followUpDate || undefined,
           remarks: formData.remarks.trim() || undefined,
+          caseId: formData.caseId || undefined,
           createdBy: user?.id,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
@@ -291,6 +354,7 @@ export default function ParentMeetings() {
               <tr className="border-b border-[#e6edf8] dark:border-[#333333] bg-[#f8fafc] dark:bg-[#202020] text-[10px] font-bold text-[#556987] dark:text-[#a1a1aa] uppercase tracking-wider">
                 <th className="py-2.5 px-4">Student & Parent</th>
                 <th className="py-2.5 px-4">Issue</th>
+                <th className="py-2.5 px-4">Case</th>
                 <th className="py-2.5 px-4">Meeting Date</th>
                 <th className="py-2.5 px-4">Attendance</th>
                 <th className="py-2.5 px-4">Follow-up</th>
@@ -311,12 +375,19 @@ export default function ParentMeetings() {
                       <p className="text-[11px] text-[#64748b] dark:text-[#a1a1aa] truncate">{m.actionTaken}</p>
                     )}
                   </td>
+                  <td className="py-3 px-4">
+                    <LinkedCase
+                      caseId={m.caseId}
+                      caseRecord={m.caseId ? caseById.get(m.caseId) : null}
+                      to={m.caseId ? casePath(m.caseId) : undefined}
+                    />
+                  </td>
                   <td className="py-3 px-4 whitespace-nowrap text-[#08215c] dark:text-[#f5f5f5] font-semibold">
                     {m.meetingDate ? new Date(m.meetingDate).toLocaleDateString() : <span className="text-[#94a3b8]">Not scheduled</span>}
                   </td>
                   <td className="py-3 px-4">
-                    <StatusBadge variant={m.parentAttended ? 'verified' : 'pending'}>
-                      {m.parentAttended ? 'ATTENDED' : 'PENDING'}
+                    <StatusBadge variant={m.parentAttended ? 'verified' : isMeetingOverdue(m) ? 'urgent' : 'pending'}>
+                      {m.parentAttended ? 'ATTENDED' : isMeetingOverdue(m) ? 'OVERDUE' : 'PENDING'}
                     </StatusBadge>
                   </td>
                   <td className="py-3 px-4 whitespace-nowrap">
@@ -421,6 +492,12 @@ export default function ParentMeetings() {
                     onValueChange={(v) => {
                       setFormData(prev => ({ ...prev, studentUsn: v }));
                       applyStudentMatch(matchStudentByUsn(v, users));
+                      if (linkedCase) {
+                        const linkedUsn = (linkedCase.usn || linkedCase.studentId || '')
+                          .trim()
+                          .toUpperCase();
+                        if (v.trim().toUpperCase() !== linkedUsn) clearCaseLink();
+                      }
                     }}
                     onSelect={applyStudentMatch}
                   />
@@ -492,6 +569,92 @@ export default function ParentMeetings() {
                     className="w-full text-xs p-2.5 rounded-[6px] border border-[#dbe3ef] dark:border-[#383838] focus:border-[#2563eb] bg-white dark:bg-[#252525] outline-none text-[#08215c] dark:text-[#f1f5f9]"
                   />
                 </div>
+              </div>
+
+
+              <div>
+                <label
+                  htmlFor="parent-meeting-case-search"
+                  className="block text-[11px] font-bold text-[#08215c] dark:text-[#cbd5e1] uppercase tracking-wider mb-1.5"
+                >
+                  Related Case (optional)
+                </label>
+                {linkedCase ? (
+                  <div className="flex items-center justify-between gap-2 text-xs p-2.5 rounded-[6px] border border-[#dbe3ef] dark:border-[#383838] bg-[#f8fafc] dark:bg-[#282828]">
+                    <span className="min-w-0">
+                      <span className="block text-[#08215c] dark:text-[#f5f5f5] font-semibold truncate">
+                        #{linkedCase.id} · {linkedCase.categoryName}
+                      </span>
+                      <span className="block text-[11px] text-[#64748b] dark:text-[#a1a1aa] truncate">
+                        {linkedCase.studentName}
+                        {linkedCase.usn ? ` · ${linkedCase.usn}` : ''}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={clearCaseLink}
+                      aria-label="Remove case link"
+                      className="text-[#94a3b8] hover:text-red-600 cursor-pointer text-base leading-none px-1"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ) : formData.caseId ? (
+                  <div className="flex items-center justify-between gap-2 text-xs p-2.5 rounded-[6px] border border-[#fde68a] dark:border-[#78350f] bg-[#fffbeb] dark:bg-[#78350f]/20">
+                    <span className="text-[#78350f] dark:text-[#fcd34d]">
+                      Linked case #{formData.caseId} is no longer available in this view.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={clearCaseLink}
+                      className="font-bold text-[#92400e] dark:text-[#fcd34d] hover:underline shrink-0"
+                    >
+                      Remove link
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <input
+                      id="parent-meeting-case-search"
+                      type="text"
+                      value={caseQuery}
+                      onChange={(e) => setCaseQuery(e.target.value)}
+                      placeholder="Search cases by student, category, or case ID..."
+                      className="w-full text-xs p-2.5 rounded-[6px] border border-[#dbe3ef] dark:border-[#383838] focus:border-[#2563eb] bg-[#f8fafc] dark:bg-[#282828] outline-none text-[#08215c] dark:text-[#f5f5f5]"
+                    />
+                    {formData.studentUsn.trim() && (
+                      <p className="text-[11px] text-[#64748b] dark:text-[#a1a1aa] mt-1">
+                        Showing cases for {formData.studentUsn.trim()}. Clear the USN to search all cases.
+                      </p>
+                    )}
+                    {caseQuery.trim() && (
+                      <div className="mt-1 max-h-40 overflow-y-auto rounded-[6px] border border-[#dbe3ef] dark:border-[#383838] bg-white dark:bg-[#1e1e1e]">
+                        {matchingCases.length === 0 ? (
+                          <p className="px-2.5 py-2 text-[11px] text-[#64748b] dark:text-[#a1a1aa]">
+                            No case matches that search.
+                          </p>
+                        ) : (
+                          matchingCases.map(c => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => chooseCase(c)}
+                              className="w-full text-left text-xs px-2.5 py-1.5 hover:bg-[#f1f5f9] dark:hover:bg-[#282828] cursor-pointer"
+                            >
+                              <span className="block font-medium text-[#08215c] dark:text-[#f5f5f5]">
+                                #{c.id} · {c.categoryName}
+                              </span>
+                              <span className="block text-[11px] text-[#64748b] dark:text-[#a1a1aa]">
+                                {c.studentName}
+                                {c.usn ? ` · ${c.usn}` : ''}
+                              </span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
 
               <label className="flex items-center justify-between cursor-pointer p-3 rounded-[6px] bg-[#f8fafc] dark:bg-[#202020] border border-[#e2e8f0] dark:border-[#333333]">

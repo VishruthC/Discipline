@@ -15,6 +15,7 @@
     "diagnose:claims": "tsx scripts/diagnose-claims.ts",
     "diagnose:account": "tsx scripts/diagnose-account.ts",
     "seed-categories": "tsx scripts/seed-categories.ts",
+    "seed:action-types": "tsx scripts/seed-action-types.ts",
     "deploy:rules": "tsx scripts/deploy-firestore-rules.ts",
     "diagnose:faculty": "tsx scripts/diagnose-faculty-read.ts",
     "verify:faculty": "tsx scripts/verify-faculty.ts",
@@ -22,6 +23,8 @@
     "verify:class-teacher-access": "tsx scripts/verify-class-teacher-access.ts",
     "verify:rules": "tsx scripts/verify-rules.ts",
     "verify:copy": "tsx scripts/verify-ui-copy.ts",
+    "verify:csv": "tsx scripts/verify-csv.ts",
+    "verify:reports": "tsx scripts/verify-reports.ts",
     "migrate:class-teacher": "tsx scripts/migrate-class-teacher.ts"
   },
   "dependencies": {
@@ -37,6 +40,7 @@
     "tailwind-merge": "^3.7.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.1",
     "@tailwindcss/vite": "^4.1.14",
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",

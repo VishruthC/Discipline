@@ -65,9 +65,11 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobile, onClose }) => {
       { name: 'Dashboard', path: '/hod/dashboard', icon: LayoutDashboard },
       { name: 'Cases & Hearings', path: '/hod/cases', icon: Scale },
       { name: 'Parent Meetings', path: '/hod/parent-meetings', icon: Users },
+      { name: 'Reports', path: '/reports', icon: FileText },
     ],
     PRINCIPAL: [
       { name: 'Dashboard', path: '/principal/dashboard', icon: LayoutDashboard },
+      { name: 'Reports', path: '/reports', icon: FileText },
     ],
     COUNSELLOR: [
       { name: 'Dashboard', path: '/counsellor/dashboard', icon: LayoutDashboard },
@@ -77,12 +79,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobile, onClose }) => {
       { name: 'Dashboard', path: '/committee/dashboard', icon: LayoutDashboard },
       { name: 'Cases & Hearings', path: '/committee/queue', icon: Scale },
       { name: 'Analytics', path: '/committee/analytics', icon: BarChart2 },
+      { name: 'Reports', path: '/reports', icon: FileText },
     ],
     ADMIN: [
       { name: 'Dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
       { name: 'Cases', path: '/admin/cases', icon: Scale },
       { name: 'Students & Users', path: '/admin/users', icon: Users },
       { name: 'Parent Meetings', path: '/admin/parent-meetings', icon: UserCheck },
+      { name: 'Reports', path: '/reports', icon: FileText },
       { name: 'Settings', path: '/admin/settings', icon: Settings },
     ],
   };

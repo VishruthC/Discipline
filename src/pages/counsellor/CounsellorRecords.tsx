@@ -1,13 +1,14 @@
-import React, { useState } from 'react';
-import { useCounsellingRecords } from '../../hooks/useData';
+﻿import React, { useState } from 'react';
+import { useCounsellingRecords, useUsers, useCases } from '../../hooks/useData';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../lib/api';
 import { userFacingError } from '../../lib/errorMessages';
 import { matchStudentByUsn, StudentOption } from '../../lib/studentSearch';
-import { useUsers } from '../../hooks/useData';
 import { StudentMatchHint } from '../../components/common/StudentMatchHint';
 import { StudentUsnInput } from '../../components/common/StudentUsnInput';
 import { DashboardSkeleton } from '../../components/institutional/DashboardSkeleton';
+import { LinkedCase } from '../../components/institutional/LinkedCase';
+import { isCounsellingFollowUpDue } from '../../lib/counselling';
 import {
   SectionCard,
   SectionHeader,
@@ -25,7 +26,7 @@ import {
   Clock,
   User
 } from 'lucide-react';
-import { CounsellingRecord, CounsellingStatus } from '../../types';
+import { CounsellingRecord, CounsellingStatus, Case } from '../../types';
 
 const emptyForm = {
   id: '',
@@ -37,13 +38,15 @@ const emptyForm = {
   discussionSummary: '',
   advice: '',
   followUpDate: '',
-  status: 'ONGOING' as CounsellingStatus
+  status: 'ONGOING' as CounsellingStatus,
+  caseId: ''
 };
 
 export default function CounsellorRecords() {
   const { user } = useAuth();
   const { records, loading, refresh } = useCounsellingRecords();
   const { users } = useUsers();
+  const { cases } = useCases();
 
   const [searchTerm, setSearchTerm] = useState('');
   const [statusTab, setStatusTab] = useState<'ALL' | 'ONGOING' | 'COMPLETED'>('ALL');
@@ -69,13 +72,14 @@ export default function CounsellorRecords() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [formData, setFormData] = useState(emptyForm);
+  const [selectedCase, setSelectedCase] = useState<Case | null>(null);
+  const [caseQuery, setCaseQuery] = useState('');
 
   if (loading) {
     return <DashboardSkeleton />;
   }
 
-  const isFollowUpDue = (r: CounsellingRecord) =>
-    Boolean(r.followUpDate) && r.status !== 'COMPLETED' && new Date(r.followUpDate!) <= new Date(new Date().toDateString());
+  const isFollowUpDue = (r: CounsellingRecord) => isCounsellingFollowUpDue(r);
 
   const filtered = records
     .filter(r => statusTab === 'ALL' || r.status === statusTab)
@@ -91,9 +95,53 @@ export default function CounsellorRecords() {
     })
     .sort((a, b) => new Date(b.counsellingDate).getTime() - new Date(a.counsellingDate).getTime());
 
+  const caseById = new Map(cases.map(c => [c.id, c]));
+
+  // Resolve from record state as well as picker state, so a record opened
+  // before the case list finishes loading still shows its link.
+  const linkedCase = selectedCase ?? (formData.caseId ? caseById.get(formData.caseId) ?? null : null);
+
+  // Only the selected student's cases are offered as links, so a session can
+  // never be attached to another student's case by mistake.
+  const linkableCases = cases.filter((c) => {
+    if (!formData.studentUsn.trim()) return true;
+    const usn = (c.usn || c.studentId || '').trim().toUpperCase();
+    return usn === formData.studentUsn.trim().toUpperCase();
+  });
+
+  const caseMatchesQuery = (c: Case) => {
+    const query = caseQuery.trim().toLowerCase();
+    if (!query) return false;
+    return [c.id, c.categoryName, c.studentName, c.usn].some((value) =>
+      (value || '').toLowerCase().includes(query)
+    );
+  };
+
+  const matchingCases = linkableCases.filter(caseMatchesQuery).slice(0, 8);
+
+  const clearCaseLink = () => {
+    setSelectedCase(null);
+    setFormData(prev => ({ ...prev, caseId: '' }));
+    setCaseQuery('');
+  };
+
+  const chooseCase = (c: Case) => {
+    setSelectedCase(c);
+    setFormData(prev => ({
+      ...prev,
+      caseId: c.id,
+      studentUsn: c.usn || prev.studentUsn,
+      studentName: c.studentName || prev.studentName,
+    }));
+    if (c.usn) setMatchedStudent(matchStudentByUsn(c.usn, users));
+    setCaseQuery('');
+  };
+
   const openAdd = () => {
     setFormData({ ...emptyForm, counsellor: user?.fullName || '' });
     setMatchedStudent(null);
+    setSelectedCase(null);
+    setCaseQuery('');
     setFormError(null);
     setIsEditing(false);
     setIsFormOpen(true);
@@ -110,9 +158,13 @@ export default function CounsellorRecords() {
       discussionSummary: r.discussionSummary || '',
       advice: r.advice || '',
       followUpDate: r.followUpDate?.slice(0, 10) || '',
-      status: r.status
+      status: r.status,
+      caseId: r.caseId || ''
     });
     setMatchedStudent(matchStudentByUsn(r.studentUsn, users));
+    const linked = r.caseId ? cases.find(c => c.id === r.caseId) || null : null;
+    setSelectedCase(linked);
+    setCaseQuery('');
     setFormError(null);
     setIsEditing(true);
     setIsFormOpen(true);
@@ -143,7 +195,8 @@ export default function CounsellorRecords() {
           discussionSummary: formData.discussionSummary.trim() || undefined,
           advice: formData.advice.trim() || undefined,
           followUpDate: formData.followUpDate || undefined,
-          status: formData.status
+          status: formData.status,
+          caseId: formData.caseId || ''
         });
         setActionNotice({ type: 'success', message: 'Counselling record updated.' });
       } else {
@@ -158,6 +211,7 @@ export default function CounsellorRecords() {
           advice: formData.advice.trim() || undefined,
           followUpDate: formData.followUpDate || undefined,
           status: formData.status,
+          caseId: formData.caseId || undefined,
           createdBy: user?.id,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
@@ -276,6 +330,7 @@ export default function CounsellorRecords() {
                 <th className="py-2.5 px-4">Student</th>
                 <th className="py-2.5 px-4">Date</th>
                 <th className="py-2.5 px-4">Reason</th>
+                <th className="py-2.5 px-4">Case</th>
                 <th className="py-2.5 px-4">Counsellor</th>
                 <th className="py-2.5 px-4">Follow-up</th>
                 <th className="py-2.5 px-4">Status</th>
@@ -297,6 +352,12 @@ export default function CounsellorRecords() {
                     {r.advice && (
                       <p className="text-[11px] text-[#64748b] dark:text-[#a1a1aa] truncate">{r.advice}</p>
                     )}
+                  </td>
+                  <td className="py-3 px-4">
+                    <LinkedCase
+                      caseId={r.caseId}
+                      caseRecord={r.caseId ? caseById.get(r.caseId) : null}
+                    />
                   </td>
                   <td className="py-3 px-4 text-[#475569] dark:text-[#a1a1aa] truncate max-w-[140px]">{r.counsellor || '—'}</td>
                   <td className="py-3 px-4 whitespace-nowrap">
@@ -406,6 +467,12 @@ export default function CounsellorRecords() {
                     onValueChange={(v) => {
                       setFormData(prev => ({ ...prev, studentUsn: v }));
                       applyStudentMatch(matchStudentByUsn(v, users));
+                      if (linkedCase) {
+                        const linkedUsn = (linkedCase.usn || linkedCase.studentId || '')
+                          .trim()
+                          .toUpperCase();
+                        if (v.trim().toUpperCase() !== linkedUsn) clearCaseLink();
+                      }
                     }}
                     onSelect={applyStudentMatch}
                   />
@@ -519,6 +586,92 @@ export default function CounsellorRecords() {
                     <option value="COMPLETED">Completed</option>
                   </select>
                 </div>
+              </div>
+
+
+              <div>
+                <label
+                  htmlFor="counselling-case-search"
+                  className="block text-[11px] font-bold text-[#08215c] dark:text-[#cbd5e1] uppercase tracking-wider mb-1.5"
+                >
+                  Related Case (optional)
+                </label>
+                {linkedCase ? (
+                  <div className="flex items-center justify-between gap-2 text-xs p-2.5 rounded-[6px] border border-[#dbe3ef] dark:border-[#383838] bg-[#f8fafc] dark:bg-[#282828]">
+                    <span className="min-w-0">
+                      <span className="block text-[#08215c] dark:text-[#f5f5f5] font-semibold truncate">
+                        #{linkedCase.id} · {linkedCase.categoryName}
+                      </span>
+                      <span className="block text-[11px] text-[#64748b] dark:text-[#a1a1aa] truncate">
+                        {linkedCase.studentName}
+                        {linkedCase.usn ? ` · ${linkedCase.usn}` : ''}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={clearCaseLink}
+                      aria-label="Remove case link"
+                      className="text-[#94a3b8] hover:text-red-600 cursor-pointer text-base leading-none px-1"
+                    >
+                      ×
+                    </button>
+                  </div>
+                ) : formData.caseId ? (
+                  <div className="flex items-center justify-between gap-2 text-xs p-2.5 rounded-[6px] border border-[#fde68a] dark:border-[#78350f] bg-[#fffbeb] dark:bg-[#78350f]/20">
+                    <span className="text-[#78350f] dark:text-[#fcd34d]">
+                      Linked case #{formData.caseId} is no longer available in this view.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={clearCaseLink}
+                      className="font-bold text-[#92400e] dark:text-[#fcd34d] hover:underline shrink-0"
+                    >
+                      Remove link
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <input
+                      id="counselling-case-search"
+                      type="text"
+                      value={caseQuery}
+                      onChange={(e) => setCaseQuery(e.target.value)}
+                      placeholder="Search cases by student, category, or case ID..."
+                      className="w-full text-xs p-2.5 rounded-[6px] border border-[#dbe3ef] dark:border-[#383838] focus:border-[#2563eb] bg-[#f8fafc] dark:bg-[#282828] outline-none text-[#08215c] dark:text-[#f5f5f5]"
+                    />
+                    {formData.studentUsn.trim() && (
+                      <p className="text-[11px] text-[#64748b] dark:text-[#a1a1aa] mt-1">
+                        Showing cases for {formData.studentUsn.trim()}. Clear the USN to search all cases.
+                      </p>
+                    )}
+                    {caseQuery.trim() && (
+                      <div className="mt-1 max-h-40 overflow-y-auto rounded-[6px] border border-[#dbe3ef] dark:border-[#383838] bg-white dark:bg-[#1e1e1e]">
+                        {matchingCases.length === 0 ? (
+                          <p className="px-2.5 py-2 text-[11px] text-[#64748b] dark:text-[#a1a1aa]">
+                            No case matches that search.
+                          </p>
+                        ) : (
+                          matchingCases.map(c => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => chooseCase(c)}
+                              className="w-full text-left text-xs px-2.5 py-1.5 hover:bg-[#f1f5f9] dark:hover:bg-[#282828] cursor-pointer"
+                            >
+                              <span className="block font-medium text-[#08215c] dark:text-[#f5f5f5]">
+                                #{c.id} · {c.categoryName}
+                              </span>
+                              <span className="block text-[11px] text-[#64748b] dark:text-[#a1a1aa]">
+                                {c.studentName}
+                                {c.usn ? ` · ${c.usn}` : ''}
+                              </span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
 
               <div className="pt-3 border-t border-[#dbe3ef] dark:border-[#333333] flex justify-end gap-2.5">

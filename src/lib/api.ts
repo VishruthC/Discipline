@@ -1,16 +1,15 @@
-import { collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, query, where } from 'firebase/firestore';
+﻿import { collection, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, writeBatch, query, where } from 'firebase/firestore';
 import { db } from './firebase';
-import { uploadToCloudinary, validateEvidenceFile } from './cloudinary';
 import { PERMISSION_DENIED_CODE } from './errorMessages';
 import {
   Case,
   User,
   UserRole,
-  Evidence,
   CounsellingRecord,
   CounsellingStatus,
   ParentMeeting,
   ViolationCategory,
+  DisciplinaryActionType,
   ClassAssignment,
   ClassTeacherObservation,
 } from '../types';
@@ -25,7 +24,7 @@ try {
   ['disciplinary_system_cases', 'disciplinary_db_initialized', 'disciplinary_system_users', 'disciplinary_users_db_initialized']
     .forEach((k) => localStorage.removeItem(k));
 } catch {
-  // localStorage unavailable (private mode) — nothing to purge
+  // localStorage unavailable (private mode) â€” nothing to purge
 }
 
 function normalizeRole(role: any): UserRole {
@@ -47,7 +46,18 @@ function firestoreDocId(caseId: string): string {
   return String(caseId).replace(/\//g, '-');
 }
 
-// ── GENERIC COLLECTION STORE ──────────────────────────────────────────
+// Firestore rejects `undefined` field values. Records are assembled from
+// optional form fields, so undefined keys are removed before a write instead
+// of letting the whole write fail and silently fall back to a local copy.
+function stripUndefined<T extends object>(value: T): T {
+  const clean: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (entry !== undefined) clean[key] = entry;
+  }
+  return clean as T;
+}
+
+// â”€â”€ GENERIC COLLECTION STORE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Firestore + local dual persistence for standalone workflow records
 // (counselling records, parent meetings). Mirrors the case store pattern.
 function createCollectionStore<T extends { id: string }>(config: {
@@ -89,7 +99,7 @@ function createCollectionStore<T extends { id: string }>(config: {
 
     async create(record: T): Promise<T> {
       try {
-        await setDoc(doc(db, config.collectionName, record.id), record as any);
+        await setDoc(doc(db, config.collectionName, record.id), stripUndefined(record) as any);
       } catch (err) {
         console.warn(`${config.collectionName} Firestore write omitted, saving locally:`, err);
       }
@@ -107,7 +117,7 @@ function createCollectionStore<T extends { id: string }>(config: {
     },
 
     async update(id: string, updates: Partial<T>): Promise<T | null> {
-      const payload = { ...updates, updatedAt: new Date().toISOString() };
+      const payload = stripUndefined({ ...updates, updatedAt: new Date().toISOString() });
       try {
         await updateDoc(doc(db, config.collectionName, id), payload as any);
       } catch (err) {
@@ -148,7 +158,7 @@ function createCollectionStore<T extends { id: string }>(config: {
   };
 }
 
-// ── COUNSELLING RECORDS (Requirement 8) ───────────────────────────────
+// â”€â”€ COUNSELLING RECORDS (Requirement 8) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function mapCounsellingDoc(docId: string, data: any): CounsellingRecord {
   return {
     id: data.id || docId,
@@ -161,6 +171,7 @@ function mapCounsellingDoc(docId: string, data: any): CounsellingRecord {
     advice: data.advice,
     followUpDate: data.follow_up_date || data.followUpDate,
     status: (data.status || 'ONGOING') as CounsellingStatus,
+    caseId: data.case_id || data.caseId,
     createdBy: data.created_by || data.createdBy,
     createdAt: data.created_at || data.createdAt || new Date().toISOString(),
     updatedAt: data.updated_at || data.updatedAt || new Date().toISOString(),
@@ -174,7 +185,7 @@ const counsellingStore = createCollectionStore<CounsellingRecord>({
   fromFirestore: mapCounsellingDoc,
 });
 
-// ── PARENT MEETINGS (Requirement 7) ───────────────────────────────────
+// â”€â”€ PARENT MEETINGS (Requirement 7) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function mapParentMeetingDoc(docId: string, data: any): ParentMeeting {
   return {
     id: data.id || docId,
@@ -186,6 +197,7 @@ function mapParentMeetingDoc(docId: string, data: any): ParentMeeting {
     meetingDate: data.meeting_date || data.meetingDate,
     parentAttended: data.parent_attended ?? data.parentAttended,
     discussion: data.discussion,
+    caseId: data.case_id || data.caseId,
     actionTaken: data.action_taken || data.actionTaken,
     followUpDate: data.follow_up_date || data.followUpDate,
     remarks: data.remarks,
@@ -202,7 +214,7 @@ const parentMeetingStore = createCollectionStore<ParentMeeting>({
   fromFirestore: mapParentMeetingDoc,
 });
 
-// Shared case field mapping (Firestore doc → Case). Kept at module scope so
+// Shared case field mapping (Firestore doc â†’ Case). Kept at module scope so
 // every case read path maps documents identically.
 function mapCaseDoc(caseDoc: any): Case {
   const d = caseDoc.data();
@@ -255,7 +267,7 @@ function writeLocalCases(cases: Case[]): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(cases));
 }
 
-// Shared user field mapping (Firestore doc → User)
+// Shared user field mapping (Firestore doc â†’ User)
 function mapUserDoc(docId: string, data: any): User {
   const rawStatus = data.status ? String(data.status).toUpperCase() : undefined;
   const validStatus: User['status'] | undefined =
@@ -528,7 +540,7 @@ export const api = {
    *
    * The query is CONSTRAINED to the reporter on purpose. Firestore rules that
    * scope a document by a field can never satisfy an unfiltered collection
-   * read — "get everything" is rejected because the engine cannot prove that
+   * read â€” "get everything" is rejected because the engine cannot prove that
    * every document names the caller. Querying the reporter directly is both
    * permitted and the narrowest possible request.
    *
@@ -536,7 +548,7 @@ export const api = {
    * by the rules. The snake_case variants cover records written before the
    * application switched to camelCase keys.
    *
-   * Unlike getCases(), a read failure is NOT converted into an empty list — it
+   * Unlike getCases(), a read failure is NOT converted into an empty list â€” it
    * rejects, so the page can tell "no reports" apart from "could not load".
    */
   async getFacultyCases(reporterKeys: string[]): Promise<Case[]> {
@@ -576,7 +588,7 @@ export const api = {
       for (const c of result.cases) {
         const idx = merged.findIndex((existing) => existing.id === c.id);
         if (idx >= 0) {
-          // Same incident from two spellings — keep the most recently updated.
+          // Same incident from two spellings â€” keep the most recently updated.
           const localTs = new Date(merged[idx].updatedAt || merged[idx].createdAt || 0).getTime();
           const fsTs = new Date(c.updatedAt || c.createdAt || 0).getTime();
           if (fsTs >= localTs) merged[idx] = c;
@@ -758,37 +770,7 @@ export const api = {
     return parentMeetingStore.delete(id);
   },
 
-  // EVIDENCE UPLOAD
-  // Uploads a real file to Cloudinary (the configured file store) and returns
-  // the evidence record. Validation: images only, 25MB max.
-  //
-  // A failed upload REJECTS. It must never return a record with an empty
-  // fileUrl: an incident that references an attachment which was never stored
-  // is a false statement in the record, and it would leave the reporter
-  // believing evidence was preserved when it was not.
-  async uploadEvidence(
-    file: File,
-    caseId: string,
-    uploadedBy: string,
-    onProgress?: (percent: number) => void
-  ): Promise<Evidence> {
-    validateEvidenceFile(file);
-
-    const fileUrl = await uploadToCloudinary(file, caseId, onProgress);
-
-    return {
-      id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      caseId,
-      uploadedBy,
-      fileUrl,
-      fileName: file.name,
-      fileType: file.type || 'application/octet-stream',
-      context: 'REPORT',
-      createdAt: new Date().toISOString(),
-    };
-  },
-
-  // ── CLASS TEACHER ASSIGNMENTS ─────────────────────────────────────────
+  // â”€â”€ CLASS TEACHER ASSIGNMENTS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   // A class is assigned to exactly one Class Teacher per academic year. The
   // document id is the classKey, so re-assigning updates rather than
   // duplicates. Reads are scoped by the rules to the teacher who holds the
@@ -943,7 +925,7 @@ export const api = {
    * Append-only by design: the previous list is re-sent with exactly one entry
    * appended, and the security rules independently reject any update that does
    * not grow the list by one. An observation therefore cannot be edited or
-   * deleted — it is part of the case's audit trail.
+   * deleted â€” it is part of the case's audit trail.
    */
   async addClassTeacherObservation(input: {
     caseId: string;
@@ -1025,13 +1007,44 @@ export const api = {
     return { id, ...(updates as Omit<ViolationCategory, 'id'>) };
   },
 
-  async getActionTypes() {
-    try {
-      const snapshot = await getDocs(collection(db, 'action_types'));
-      return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as any;
-    } catch (e) {
-      console.warn('Failed to load disciplinary action types:', e);
-      return [];
-    }
+  async createActionType(input: { id?: string; name: string; description?: string }) {
+    const name = input.name.trim();
+    if (!name) throw new Error('A disciplinary action type name is required.');
+
+    const ref = input.id ? doc(db, 'action_types', input.id) : doc(collection(db, 'action_types'));
+    const description = input.description?.trim();
+
+    await setDoc(
+      ref,
+      {
+        name,
+        description: description || null,
+        disabled: false,
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+
+    return { id: ref.id, name, description: description || undefined, disabled: false };
+  },
+
+  async getActionTypes(): Promise<DisciplinaryActionType[]> {
+    // Read failures must surface. Returning an empty list here made a denied
+    // read look like "the institution has configured no action types".
+    const snapshot = await getDocs(collection(db, 'action_types'));
+    return snapshot.docs.map((entry) => {
+      const data = entry.data() as Record<string, any>;
+      const description =
+        typeof data.description === 'string' && data.description.trim()
+          ? data.description.trim()
+          : undefined;
+      return {
+        id: entry.id,
+        name: String(data.name ?? '').trim(),
+        description,
+        disabled: data.disabled === true,
+      };
+    });
   }
 };
+

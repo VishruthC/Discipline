@@ -17,7 +17,6 @@ const sections: LegalSection[] = [
       'Your assigned role and identifier (such as a USN or staff ID).',
       'Case records: incident date and time, location, violation category, severity, description, witnesses, and remarks.',
       'Your written response, if you are a student responding to a case.',
-      'Evidence files you attach (images or PDFs, up to 25 MB per file).',
       'Counselling session summaries and parent-meeting records, where these are maintained as part of a case.',
       'Institutional configuration entered by administrators (institution name, contact email, and workflow preferences).',
     ],
@@ -44,7 +43,7 @@ const sections: LegalSection[] = [
   {
     heading: 'Where information is stored',
     paragraphs: [
-      'Sign-in and records are handled by Google Firebase. Evidence files are stored in a managed cloud file-storage service. Sign-in itself is performed by your Google account; the system never sees or stores your Google password.',
+      'Sign-in and records are handled by Google Firebase. Sign-in itself is performed by your Google account; the system never sees or stores your Google password.',
     ],
   },
   {

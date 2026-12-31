@@ -1,6 +1,6 @@
 import useSWR from 'swr';
 import { api } from '../lib/api';
-import { Case, User, ViolationCategory } from '../types';
+import { Case, DisciplinaryActionType, User, ViolationCategory } from '../types';
 
 // Global SWR configuration for our hooks
 const swrConfig = {
@@ -117,7 +117,8 @@ export function useAllCategories() {
 }
 
 // Disciplinary action types — admin-managed taxonomy from the Firestore
-// `action_types` collection. Empty until an administrator configures them.
+// `action_types` collection. The ten defaults are seeded by
+// `npm run seed:action-types`; administrators can add or restore types.
 export function useActionTypes() {
   const { data, error, isLoading, isValidating, mutate } = useSWR(
     'action_types',
@@ -126,7 +127,7 @@ export function useActionTypes() {
   );
 
   return {
-    actionTypes: (data || []) as Array<{ id: string; name: string; description?: string }>,
+    actionTypes: (data || []) as DisciplinaryActionType[],
     loading: isLoading,
     error,
     isValidating,

@@ -31,7 +31,20 @@ import { getFirestore } from 'firebase-admin/firestore';
 
 dotenv.config();
 
-const VALID_ROLES = ['student', 'faculty', 'hod', 'principal', 'counsellor', 'committee', 'admin'];
+// The canonical claim values the security rules check. Keep in step with the
+// roles the application accepts (src/lib/api.ts → normalizeRole and
+// src/contexts/AuthContext.tsx → mapRole); a role missing here would be
+// accepted on screen but refused at the provisioning step.
+const VALID_ROLES = [
+  'student',
+  'faculty',
+  'class_teacher',
+  'hod',
+  'principal',
+  'counsellor',
+  'committee',
+  'admin',
+];
 
 const keyPath = process.env.GOOGLE_APPLICATION_CREDENTIALS
   ? resolve(process.env.GOOGLE_APPLICATION_CREDENTIALS)
@@ -70,7 +83,11 @@ async function resolveRoleAndIdentifier(email: string, role?: string, identifier
     throw new Error(`No role provided and no users record found for ${email}`);
   }
 
-  const normalizedRole = String(resolvedRole).toLowerCase();
+  // Accept the spellings people actually type, and store the canonical value
+  // the security rules read — the same normalisation the application performs.
+  const normalizedRole = String(resolvedRole)
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
   if (!VALID_ROLES.includes(normalizedRole)) {
     throw new Error(`Invalid role "${resolvedRole}". Valid roles: ${VALID_ROLES.join(', ')}`);
   }

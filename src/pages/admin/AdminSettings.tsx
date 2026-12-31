@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useCases, useAllCategories } from '../../hooks/useData';
+﻿import React, { useState } from 'react';
+import { useCases, useAllCategories, useActionTypes } from '../../hooks/useData';
 import { api } from '../../lib/api';
 import { SectionCard, SectionHeader, StatusBadge } from '../../components/institutional/DesignSystem';
 import { ClassAssignmentSection } from '../../components/institutional/ClassAssignmentSection';
@@ -7,6 +7,7 @@ import { Settings, Database, Trash2, CheckCircle2, ShieldAlert, Save, ListChecks
 import { SUPPORT_EMAIL } from '../../components/common/LegalLinks';
 import { ViolationCategory } from '../../types';
 import { planRecommendedCategorySeed } from '../../lib/recommendedCategories';
+import { planRecommendedActionTypes, RECOMMENDED_ACTION_TYPES } from '../../lib/recommendedActionTypes';
 
 // Governance parameters are persisted on this device until server-side
 // settings storage is available. Key lives beside the other store keys in api.ts.
@@ -40,6 +41,8 @@ export default function AdminSettings() {
   const { cases, refresh } = useCases();
   const { categories, loading: categoriesLoading, error: categoriesError, refresh: refreshCategories } =
     useAllCategories();
+  const { actionTypes, loading: actionTypesLoading, error: actionTypesError, refresh: refreshActionTypes } =
+    useActionTypes();
   const [institutionName, setInstitutionName] = useState(() => loadSettings().institutionName);
   const [contactEmail, setContactEmail] = useState(() => loadSettings().contactEmail);
   const [guardianAlerts, setGuardianAlerts] = useState(() => loadSettings().guardianAlerts);
@@ -117,6 +120,28 @@ export default function AdminSettings() {
   };
 
   /** Idempotent: creates only recommended categories that do not exist yet. */
+
+  const handleSeedRecommendedActionTypes = async () => {
+    setIsSavingCategory(true);
+    try {
+      const { toCreate, skipCount } = planRecommendedActionTypes(actionTypes || []);
+      for (const planned of toCreate) {
+        await api.createActionType({ id: planned.id, name: planned.name, description: planned.description });
+      }
+      await refreshActionTypes?.();
+      if (toCreate.length === 0) {
+        flash('All recommended action types already exist (' + skipCount + ' checked). Nothing was changed.');
+      } else {
+        const plural = toCreate.length === 1 ? '' : 's';
+        const extra = skipCount > 0 ? ', ' + skipCount + ' already existed' : '';
+        flash(toCreate.length + ' action type' + plural + ' added' + extra + '.');
+      }
+    } catch {
+      flash('Could not restore the recommended action types. Check your administrator permissions and try again.', 'error');
+    }
+    setIsSavingCategory(false);
+  };
+  const missingRecommendedActionTypes = planRecommendedActionTypes(actionTypes || []).toCreate.length;
   const handleSeedRecommendedCategories = async () => {
     setIsSavingCategory(true);
     try {
@@ -482,7 +507,69 @@ export default function AdminSettings() {
         </div>
       </SectionCard>
 
-      {/* 4. CLASS TEACHER ASSIGNMENTS */}
+
+      {/* 4. DISCIPLINARY ACTION TYPES */}
+      <SectionCard>
+        <SectionHeader
+          icon={ListChecks}
+          title="Disciplinary Action Types"
+          subtitle="Action types available when the Discipline Committee assigns disciplinary actions"
+          badge={
+            <span className="text-[10px] font-bold text-[#08215c] dark:text-[#93c5fd] bg-[#eef4ff] dark:bg-[#202020] px-2 py-0.5 rounded border border-[#d6e3f8] dark:border-[#383838]">
+              {(actionTypes || []).length} CONFIGURED
+            </span>
+          }
+        />
+        <div className="p-5 space-y-4">
+          <p className="text-[11px] text-[#64748b] dark:text-[#a1a1aa]">
+            The recommended set contains {RECOMMENDED_ACTION_TYPES.length} action types.{' '}
+            {!actionTypesLoading && !actionTypesError
+              ? missingRecommendedActionTypes === 0
+                ? 'All are configured.'
+                : `${missingRecommendedActionTypes} missing.`
+              : ''}
+          </p>
+          {actionTypesLoading && (
+            <p className="text-xs text-[#64748b] dark:text-[#a1a1aa]">Loading action types…</p>
+          )}
+          {!actionTypesLoading && actionTypesError && (
+            <div role="alert" className="p-3 rounded-[6px] bg-[#feeef0] dark:bg-[#3b1219]/60 border border-[#fecdd3] dark:border-[#7f1d1d] flex items-center justify-between gap-3">
+              <p className="text-xs text-[#7f1d1d] dark:text-[#fecaca]">We couldn't load the action type list.</p>
+              <button type="button" onClick={() => refreshActionTypes?.()} className="shrink-0 text-[11px] font-bold text-[#b91c1c] dark:text-[#fca5a5] underline hover:no-underline cursor-pointer">Retry</button>
+            </div>
+          )}
+          {!actionTypesLoading && !actionTypesError && (actionTypes || []).length > 0 && (
+            <div className="divide-y divide-[#edf2f9] dark:divide-[#333333] border border-[#edf2f9] dark:border-[#333333] rounded-[6px]">
+              {(actionTypes || []).map((a) => (
+                <div key={a.id} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#08215c] dark:text-[#f1f5f9] truncate">{a.name}</p>
+                    {a.description && <p className="text-[11px] text-[#64748b] dark:text-[#94a3b8] truncate">{a.description}</p>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {!actionTypesLoading && !actionTypesError && (actionTypes || []).length === 0 && (
+            <div className="p-4 rounded-[6px] bg-[#f8fafc] dark:bg-[#202020] border border-dashed border-[#dbe3ef] dark:border-[#383838] text-center">
+              <p className="text-xs font-semibold text-[#08215c] dark:text-[#f5f5f5]">No action types configured</p>
+              <p className="text-[11px] text-[#64748b] dark:text-[#a1a1aa] mt-1">Restore the recommended set.</p>
+            </div>
+          )}
+          <div className="pt-2 border-t border-[#edf2f9] dark:border-[#2a2a2a] flex flex-wrap gap-2.5">
+            <button type="button" onClick={() => void handleSeedRecommendedActionTypes()} disabled={isSavingCategory} className="px-4 py-2 text-xs font-bold rounded-[6px] border border-[#dbe3ef] dark:border-[#383838] bg-white dark:bg-[#181818] text-[#08215c] dark:text-[#f1f5f9] hover:bg-[#f1f5f9] dark:hover:bg-[#282828] disabled:opacity-50 transition-colors flex items-center gap-2 cursor-pointer">
+              <ListChecks className="w-3.5 h-3.5" />
+              <span>
+                Restore Recommended Action Types
+                {!actionTypesLoading && !actionTypesError && missingRecommendedActionTypes > 0
+                  ? ` (${missingRecommendedActionTypes} missing)`
+                  : ''}
+              </span>
+            </button>
+          </div>
+        </div>
+      </SectionCard>
+      {/* 5. CLASS TEACHER ASSIGNMENTS */}
       <ClassAssignmentSection />
 
       <div className="flex justify-end">
@@ -498,3 +585,11 @@ export default function AdminSettings() {
     </div>
   );
 }
+
+
+
+
+
+
+
+

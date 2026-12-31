@@ -1,10 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useUsers, useCategories } from '../../hooks/useData';
 import { useFacultyCases } from '../../hooks/useFacultyCases';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../lib/api';
-import { Evidence } from '../../types';
 import { StudentOption } from '../../lib/studentSearch';
 import { StudentUsnInput } from '../../components/common/StudentUsnInput';
 import {
@@ -13,10 +12,8 @@ import {
   PrimaryActionBar,
 } from '../../components/institutional/DesignSystem';
 import { FACULTY_SEVERITIES } from '../../lib/facultyCases';
-import { ACCEPTED_EVIDENCE_LABEL, ACCEPTED_EVIDENCE_TYPES, evidenceFileProblem } from '../../lib/evidencePolicy';
 import { logError, userFacingError } from '../../lib/errorMessages';
 import {
-  EvidenceDraft,
   FieldErrors,
   FieldName,
   ReportDraft,
@@ -29,11 +26,7 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
-  FileCheck,
-  FileText,
-  Upload,
   User,
-  X,
 } from 'lucide-react';
 
 const DEPARTMENTS = [
@@ -61,8 +54,7 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
  * The reporter is taken from the authenticated session (never from a form
  * field), the student must be a registered record, the category must be an
  * enabled configured category, and success is only reported once Firestore has
- * confirmed the write. Every attachment is validated before it is sent and must
- * actually exist in storage before the incident record can reference it.
+ * confirmed the write.
  */
 export default function ReportViolation() {
   const navigate = useNavigate();
@@ -88,27 +80,11 @@ export default function ReportViolation() {
   const [description, setDescription] = useState('');
   const [witness, setWitness] = useState('');
   const [remarks, setRemarks] = useState('');
-  const [evidence, setEvidence] = useState<EvidenceDraft[]>([]);
 
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Object URLs for attachment previews. The map is kept in a ref so the
-  // unmount cleanup revokes every URL exactly once — a cleanup that re-ran on
-  // each change would revoke previews that are still on screen.
-  const previewUrlsRef = useRef<Record<string, string>>({});
-  const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    const urls = previewUrlsRef.current;
-    return () => {
-      Object.values(urls).forEach((url) => URL.revokeObjectURL(url));
-    };
-  }, []);
 
   // The committed registered student — the only accepted student identity.
   const [matchedStudent, setMatchedStudent] = useState<StudentOption | null>(null);
@@ -125,8 +101,7 @@ export default function ReportViolation() {
     location.trim() !== '' ||
     description.trim() !== '' ||
     witness.trim() !== '' ||
-    remarks.trim() !== '' ||
-    evidence.length > 0;
+    remarks.trim() !== '';
 
   // ── Student selection ────────────────────────────────────────────────
   const handleSelectStudent = (student: StudentOption) => {
@@ -150,58 +125,6 @@ export default function ReportViolation() {
     setStudentName('');
     setMatchedStudent(null);
     setFieldErrors((prev) => ({ ...prev, student: undefined, studentName: undefined }));
-  };
-
-  // ── Evidence selection ───────────────────────────────────────────────
-  const handleFileSelection = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
-    const accepted: EvidenceDraft[] = [];
-    const rejected: string[] = [];
-
-    for (const file of files) {
-      const problem = evidenceFileProblem(file);
-      if (problem) {
-        rejected.push(problem);
-        continue;
-      }
-      accepted.push({
-        id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        file,
-        status: 'pending',
-        progress: 0,
-      });
-    }
-
-    if (accepted.length > 0) {
-      setEvidence((prev) => [...prev, ...accepted]);
-      const added: Record<string, string> = {};
-      for (const draft of accepted) {
-        const url = URL.createObjectURL(draft.file);
-        added[draft.id] = url;
-        previewUrlsRef.current[draft.id] = url;
-      }
-      setPreviewUrls({ ...previewUrlsRef.current });
-      setFieldErrors((prev) => ({ ...prev, evidence: undefined }));
-    }
-
-    if (rejected.length > 0) {
-      setSubmitError(rejected.join(' '));
-    } else {
-      setSubmitError(null);
-    }
-
-    // Reset so selecting the same file again still fires a change event.
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
-  const handleRemoveAttachment = (id: string) => {
-    const url = previewUrlsRef.current[id];
-    if (url) URL.revokeObjectURL(url);
-    delete previewUrlsRef.current[id];
-    setPreviewUrls({ ...previewUrlsRef.current });
-    setEvidence((prev) => prev.filter((d) => d.id !== id));
   };
 
   // ── Navigation guard ─────────────────────────────────────────────────
@@ -232,55 +155,7 @@ export default function ReportViolation() {
     description,
     witness,
     remarks,
-    evidence,
   });
-
-  const uploadPendingEvidence = async (caseId: string): Promise<Evidence[]> => {
-    const records: Evidence[] = [];
-
-    for (const draft of evidence) {
-      // Already uploaded on an earlier (aborted) attempt — reuse it rather
-      // than storing the same file twice.
-      if (draft.status === 'uploaded' && draft.record) {
-        records.push(draft.record);
-        continue;
-      }
-
-      setEvidence((prev) =>
-        prev.map((d) => (d.id === draft.id ? { ...d, status: 'uploading', progress: 0, error: undefined } : d))
-      );
-
-      try {
-        const uploaded = await api.uploadEvidence(draft.file, caseId, user?.id ?? '', (percent) => {
-          setEvidence((prev) => prev.map((d) => (d.id === draft.id ? { ...d, progress: percent } : d)));
-        });
-        records.push(uploaded);
-        setEvidence((prev) =>
-          prev.map((d) =>
-            d.id === draft.id
-              ? { ...d, status: 'uploaded', progress: 100, record: uploaded, error: undefined }
-              : d
-          )
-        );
-      } catch (err) {
-        logError('Evidence upload failed', err);
-        setEvidence((prev) =>
-          prev.map((d) =>
-            d.id === draft.id
-              ? {
-                  ...d,
-                  status: 'failed',
-                  error: 'This file could not be uploaded. Remove it and attach it again, or submit without it.',
-                }
-              : d
-          )
-        );
-        throw new Error('ATTACHMENT_FAILED');
-      }
-    }
-
-    return records;
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -335,8 +210,6 @@ export default function ReportViolation() {
     }
 
     try {
-      const evidenceRecords = await uploadPendingEvidence(generatedCaseId);
-
       const newCasePayload = {
         id: generatedCaseId,
         studentId: studentId,
@@ -371,7 +244,6 @@ export default function ReportViolation() {
         guardianStatus: 'pending',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        evidence: evidenceRecords,
       };
 
       // Persist and confirm. Success is only shown after the database has it.
@@ -383,14 +255,11 @@ export default function ReportViolation() {
     } catch (err) {
       // Entered information is preserved: nothing is reset on a failure.
       logError('Incident report submission failed', err);
-      const attachmentFailed = (err as Error)?.message === 'ATTACHMENT_FAILED';
 
       setSubmitError(
         userFacingError(
           err,
-          attachmentFailed
-            ? 'One of the attachments could not be saved, so the report was not filed. Remove the attachment marked as failed and try again — everything else you entered has been kept.'
-            : 'The report could not be saved, so nothing has been filed. Please try again — if it keeps failing, contact IT Support.'
+          'The report could not be saved, so nothing has been filed. Please try again — if it keeps failing, contact IT Support.'
         )
       );
       setIsSubmitting(false);
@@ -904,95 +773,6 @@ export default function ReportViolation() {
           </div>
         </SectionCard>
 
-        {/* SECTION 3 — EVIDENCE */}
-        <SectionCard>
-          <SectionHeader
-            icon={FileCheck}
-            title="Attached Evidence & Photos"
-            badge={<span className="text-[10px] text-[#08215c] dark:text-[#F47B32] font-semibold">ATTACHMENTS</span>}
-          />
-
-          <div className="p-5 space-y-4">
-            <div className="border-2 border-dashed border-[#dbe3ef] dark:border-[#383833] hover:border-[#F47B32] dark:hover:border-[#F47B32] rounded-[8px] p-6 text-center bg-[#fafcff] dark:bg-[#181818] transition-colors relative cursor-pointer">
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept={ACCEPTED_EVIDENCE_TYPES}
-                aria-label="Attach evidence images"
-                onChange={handleFileSelection}
-                className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-              />
-              <Upload className="w-8 h-8 text-[#F47B32] dark:text-[#F47B32] mx-auto mb-2 opacity-80" />
-              <p className="text-xs font-bold text-[#08215c] dark:text-[#f5f5f5]">Click to attach images</p>
-              <p className="text-[11px] text-[#64748b] dark:text-[#a1a1aa] mt-1">
-                {ACCEPTED_EVIDENCE_LABEL}
-              </p>
-            </div>
-
-            {evidence.length > 0 && (
-              <div className="space-y-2 pt-2">
-                <span className="text-[10px] font-bold uppercase text-[#556987] dark:text-[#a1a1aa]">
-                  Attachments ({evidence.length})
-                </span>
-                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {evidence.map((draft) => (
-                    <li
-                      key={draft.id}
-                      className="flex items-center justify-between gap-2 p-2.5 rounded-[6px] bg-[#f8fafc] dark:bg-[#202020] border border-[#e2e8f0] dark:border-[#333333] text-xs"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        {previewUrls[draft.id] ? (
-                          <img
-                            src={previewUrls[draft.id]}
-                            alt=""
-                            className="w-9 h-9 rounded-[4px] object-cover border border-[#e2e8f0] dark:border-[#383833] shrink-0"
-                          />
-                        ) : (
-                          <FileText className="w-3.5 h-3.5 text-[#08215c] dark:text-[#93c5fd] shrink-0" />
-                        )}
-                        <div className="min-w-0">
-                          <span className="font-medium text-[#08215c] dark:text-[#f5f5f5] truncate block">
-                            {draft.file.name}
-                          </span>
-                          <span className="text-[10px] text-[#64748b] dark:text-[#a1a1aa]">
-                            {(draft.file.size / (1024 * 1024)).toFixed(1)} MB
-                            {draft.status === 'uploading' && ` • uploading ${draft.progress}%`}
-                            {draft.status === 'uploaded' && ' • stored'}
-                            {draft.status === 'pending' && ' • ready'}
-                            {draft.status === 'failed' && ' • upload failed'}
-                          </span>
-                          {draft.status === 'failed' && draft.error && (
-                            <span className="text-[10px] text-[#b91c1c] dark:text-[#fca5a5] block">
-                              {draft.error}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveAttachment(draft.id)}
-                        disabled={draft.status === 'uploading'}
-                        aria-label={`Remove ${draft.file.name}`}
-                        className="shrink-0 p-1 rounded-[4px] text-[#64748b] dark:text-[#a1a1aa] hover:text-[#dc2626] hover:bg-[#feeef0] dark:hover:bg-[#3b1219] disabled:opacity-40 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {errorFor('evidence') && (
-              <p id="error-evidence" role="alert" className="text-[11px] text-[#b91c1c] dark:text-[#fca5a5]">
-                {errorFor('evidence')}
-              </p>
-            )}
-          </div>
-        </SectionCard>
-
         <PrimaryActionBar
           primaryType="submit"
           primaryLabel="Submit Incident Report"
@@ -1042,8 +822,7 @@ export default function ReportViolation() {
                     Discard this report?
                   </h2>
                   <p className="text-xs text-[#556987] dark:text-[#94a3b8] leading-relaxed">
-                    This report has not been submitted. Leaving now discards everything you have entered, including any
-                    attachments that were uploaded.
+                    This report has not been submitted. Leaving now discards everything you have entered.
                   </p>
                 </div>
               </div>

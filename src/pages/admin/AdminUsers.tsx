@@ -5,10 +5,12 @@ import { Badge } from '../../components/ui/badge';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { useUsers } from '../../hooks/useData';
-import { Search, Plus, Trash2, Edit2, X, AlertCircle, CheckCircle2, Upload, UserPlus } from 'lucide-react';
+import { Search, Plus, Trash2, Edit2, X, AlertCircle, CheckCircle2, Upload, UserPlus, Download } from 'lucide-react';
+import { buildUsersCsv, countExportable } from '../../lib/userExport';
+import { datedFilename, downloadCsv } from '../../lib/csv';
+import { logError, userFacingError } from '../../lib/errorMessages';
 import { UserRole, User } from '../../types';
 import { api } from '../../lib/api';
-import { userFacingError } from '../../lib/errorMessages';
 import { BulkCsvModal } from '../../components/BulkCsvModal';
 import { DashboardSkeleton } from '../../components/institutional/DashboardSkeleton';
 
@@ -93,6 +95,42 @@ export default function AdminUsers() {
     );
   });
 
+  // Exports exactly the rows currently on screen — the role tab and the search
+  // box narrow the file as well as the table, so the download and what the
+  // administrator is looking at can never disagree.
+  const handleExportCsv = () => {
+    const rows = filteredUsers;
+    const count = countExportable(rows);
+
+    if (count === 0) {
+      setActionNotice({
+        type: 'error',
+        message: 'There is nothing to export. Clear the search or choose a different role filter first.',
+      });
+      return;
+    }
+
+    try {
+      const result = downloadCsv(datedFilename('users_directory'), buildUsersCsv(rows));
+      if (!result.ok) {
+        setActionNotice({ type: 'error', message: result.message });
+        return;
+      }
+
+      const filtered = roleTab !== 'ALL' || searchTerm.trim() !== '';
+      setActionNotice({
+        type: 'success',
+        message: `Exported ${count} account${count === 1 ? '' : 's'}${filtered ? ' matching the current filters' : ''}.`,
+      });
+    } catch (err) {
+      logError('User directory export failed', err);
+      setActionNotice({
+        type: 'error',
+        message: userFacingError(err, 'The export could not be generated. Please try again.'),
+      });
+    }
+  };
+
   const openAddModal = () => {
     setFormData({ id: '', identifier: '', fullName: '', email: '', role: 'STUDENT', section: '', classTeacher: '', contact: '', parentName: '', parentContact: '', status: 'ACTIVE' });
     setFormError(null);
@@ -164,7 +202,17 @@ export default function AdminUsers() {
           parentContact: formData.parentContact,
           status: formData.status as User['status']
         });
-        setActionNotice({ type: 'success', message: `User "${trimmedName}" updated successfully.` });
+        // A role change reaches the person only once their account access is
+        // re-issued. Say so here, rather than letting them keep the old role
+        // and wonder why their screens are wrong.
+        const previousRole = users.find((u) => u.id === formData.id)?.role;
+        const roleChanged = Boolean(previousRole) && previousRole !== roleUpper;
+        setActionNotice({
+          type: 'success',
+          message: roleChanged
+            ? `User "${trimmedName}" updated. The new role applies once their account access is re-issued — until then they keep their previous role.`
+            : `User "${trimmedName}" updated successfully.`,
+        });
         setIsEditModalOpen(false);
       } else {
         // Add new user
@@ -232,13 +280,23 @@ export default function AdminUsers() {
           </p>
         </div>
         <div className="flex items-center gap-2.5">
-          <Button 
-            variant="outline" 
+          <Button
+            variant="outline"
             onClick={() => setIsCsvModalOpen(true)}
             className="border-[#dbe3ef] dark:border-[#333333] text-[#08215c] dark:text-[#cbd5e1] hover:bg-gray-50 dark:hover:bg-[#282828]"
           >
             <Upload className="w-4 h-4 mr-2 text-[#556987] dark:text-[#94a3b8]" />
             Import CSV
+          </Button>
+          <Button
+            variant="outline"
+            onClick={handleExportCsv}
+            disabled={countExportable(filteredUsers) === 0}
+            title={countExportable(filteredUsers) === 0 ? 'No accounts match the current filters' : undefined}
+            className="border-[#dbe3ef] dark:border-[#333333] text-[#08215c] dark:text-[#cbd5e1] hover:bg-gray-50 dark:hover:bg-[#282828] disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Download className="w-4 h-4 mr-2 text-[#556987] dark:text-[#94a3b8]" />
+            Export CSV
           </Button>
           <Button 
             onClick={openAddModal}

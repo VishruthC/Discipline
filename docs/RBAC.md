@@ -42,6 +42,34 @@ A Class Teacher is staff, accountable for one or more classes in one academic ye
 * **Not a monitor.** The role is deliberately absent from `isMonitor()` and
   `isCaseManager()`, so it gains no system-wide visibility.
 
+### Reports (in detail)
+The `/reports` module is available to HOD, Principal, Discipline Committee and
+Admin. It contains ten named views:
+
+1. Case Register
+2. Department Workload
+3. Overdue Follow-ups
+4. Awaiting Student Response
+5. Repeat Students
+6. Incidents by Category
+7. Incidents by Severity
+8. Disciplinary Actions Issued
+9. Parent Meeting Outcomes
+10. Counselling Sessions
+
+Each view is built from the records the signed-in role can already read; the
+module adds no new data access. Snapshot views (workload, overdue follow-ups,
+awaiting response) ignore the period filter and describe the current state.
+Period filters use calendar days and exclude records with no usable date, which
+the report footer states. CSV export contains exactly the rows on screen.
+
+### Linked records
+A parent meeting or counselling session may carry an optional `caseId` pointing
+at the case that prompted it. The form only offers cases belonging to the
+student on the record, and changing the student clears a mismatched link. The
+record list shows the case reference (and a link where the role has a case
+page); the Case Register and specialist reports expose the same reference.
+
 ## 2. Permission Naming
 Permissions follow the `<resource>:<action>` convention.
 * `case:create`, `case:read`, `case:update`, `case:resolve`

@@ -1,5 +1,5 @@
 import { isFacultySeverity } from './facultyCases';
-import { Evidence, ViolationCategory } from '../types';
+import { ViolationCategory } from '../types';
 
 /**
  * Validation rules for the Faculty "Report Student Violation" form.
@@ -24,8 +24,7 @@ export type FieldName =
   | 'location'
   | 'description'
   | 'witness'
-  | 'remarks'
-  | 'evidence';
+  | 'remarks';
 
 /** Upper bounds that stop accidental oversized submissions. */
 export const MAX_LENGTHS = {
@@ -34,18 +33,6 @@ export const MAX_LENGTHS = {
   witness: 200,
   remarks: 1000,
 } as const;
-
-/** Only images are accepted as evidence, up to 25MB — see lib/evidencePolicy. */
-
-export interface EvidenceDraft {
-  id: string;
-  file: File;
-  status: 'pending' | 'uploading' | 'uploaded' | 'failed';
-  progress: number;
-  error?: string;
-  /** Stored evidence record — set once the file really is in the store. */
-  record?: Evidence;
-}
 
 export interface ReportDraft {
   /** USN committed from a registered student record, or null when unresolved. */
@@ -60,7 +47,6 @@ export interface ReportDraft {
   description: string;
   witness: string;
   remarks: string;
-  evidence: EvidenceDraft[];
 }
 
 const isBlank = (v: string) => v.trim().length === 0;
@@ -128,16 +114,6 @@ export function validateReportDraft(
   }
   if (draft.remarks.trim().length > MAX_LENGTHS.remarks) {
     errors.remarks = `Remarks must be ${MAX_LENGTHS.remarks} characters or fewer.`;
-  }
-
-  // Evidence — every attachment must have actually uploaded.
-  const failed = draft.evidence.filter((e) => e.status === 'failed');
-  if (failed.length > 0) {
-    errors.evidence = `${failed.length} attachment${failed.length === 1 ? '' : 's'} failed to upload. Remove ${failed.length === 1 ? 'it' : 'them'} and try again, or submit without.`;
-  }
-  const stillUploading = draft.evidence.some((e) => e.status === 'uploading' || e.status === 'pending');
-  if (stillUploading) {
-    errors.evidence = 'Wait for the attachments to finish uploading.';
   }
 
   return errors;

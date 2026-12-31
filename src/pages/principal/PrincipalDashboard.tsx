@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import { useCases } from '../../hooks/useData';
+import { useCases, useParentMeetings } from '../../hooks/useData';
+import { summariseParentMeetings } from '../../lib/parentMeetings';
+import { actionOverdueDays, isActionOverdue } from '../../lib/disciplineActions';
 import { DashboardSkeleton } from '../../components/institutional/DashboardSkeleton';
 import { CaseDetailsModal } from '../../components/institutional/CaseDetailsModal';
 import {
@@ -46,16 +48,8 @@ const isSerious = (c: Case) => c.severity === 'MAJOR' || c.severity === 'CRITICA
 const departmentOf = (c: Case) => (c.department || '').trim() || 'Unassigned';
 
 // Overdue follow-ups can only be reported when a case actually carries a
-// disciplinary-action deadline. The field exists on the Case type, but the
-// current committee workflow does not write it, so in practice this count is
-// usually zero — it is derived, never estimated.
-function overdueFollowUpDays(c: Case): number | null {
-  const deadline = c.disciplinaryAction?.deadline;
-  if (!deadline) return null;
-  const elapsed = Date.now() - new Date(deadline).getTime();
-  if (elapsed <= 0) return null;
-  return Math.floor(elapsed / 86_400_000);
-}
+// disciplinary-action deadline. The committee records one when it sets a
+// compliance date; an action without a deadline is unmeasured, not overdue.
 
 const statusLabel = (status: CaseStatus) => status.replace(/_/g, ' ');
 
@@ -74,7 +68,7 @@ function buildActionItems(openCases: Case[]): ActionItem[] {
   const items: ActionItem[] = [];
 
   for (const c of openCases) {
-    const overdueDays = overdueFollowUpDays(c);
+    const overdueDays = actionOverdueDays(c);
     const overdueNote =
       overdueDays !== null
         ? `follow-up overdue by ${overdueDays} day${overdueDays === 1 ? '' : 's'}`
@@ -141,7 +135,7 @@ interface DepartmentSummary {
   cases: Case[];
 }
 
-function buildDepartmentSummary(openCases: Case[]): DepartmentSummary[] {
+function buildDepartmentSummary(openCases: Case[], allCases: Case[]): DepartmentSummary[] {
   const byDepartment = new Map<string, Case[]>();
 
   for (const c of openCases) {
@@ -160,7 +154,11 @@ function buildDepartmentSummary(openCases: Case[]): DepartmentSummary[] {
       open: deptCases.length,
       underReview: deptCases.filter(isUnderReview).length,
       serious: deptCases.filter(isSerious).length,
-      overdue: deptCases.filter((c) => overdueFollowUpDays(c) !== null).length,
+      // A resolved case can still carry an unmet action, so overdue follow-ups
+      // are counted across the department's whole register.
+      overdue: allCases.filter(
+        (c) => departmentOf(c) === department && isActionOverdue(c)
+      ).length,
       cases: deptCases.sort(
         (a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime()
       ),
@@ -173,6 +171,7 @@ const ACTION_LIST_LIMIT = 8;
 export default function PrincipalDashboard() {
   const { user } = useAuth();
   const { cases, loading, error, refresh } = useCases();
+  const { meetings, error: meetingsError } = useParentMeetings();
   const [selectedCase, setSelectedCase] = useState<Case | null>(null);
   const [expandedDepartment, setExpandedDepartment] = useState<string | null>(null);
 
@@ -190,7 +189,7 @@ export default function PrincipalDashboard() {
   );
 
   const actionItems = useMemo(() => buildActionItems(activeCases), [activeCases]);
-  const departments = useMemo(() => buildDepartmentSummary(activeCases), [activeCases]);
+  const departments = useMemo(() => buildDepartmentSummary(activeCases, cases), [activeCases, cases]);
 
   const recentActivity = useMemo(
     () =>
@@ -208,6 +207,7 @@ export default function PrincipalDashboard() {
   const underReview = activeCases.filter(isUnderReview).length;
   const resolvedCases = cases.filter(c => c.status === 'RESOLVED').length;
   const hasAnyCases = cases.length > 0;
+  const meetingSummary = summariseParentMeetings(meetings);
 
   const openCase = (c: Case) => setSelectedCase(c);
   const toggleDepartment = (dept: string) =>
@@ -289,7 +289,7 @@ export default function PrincipalDashboard() {
       )}
 
       {/* Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <StatMetricCard
           label="SERIOUS ACTIVE CASES"
           value={seriousActive.length}
@@ -316,6 +316,21 @@ export default function PrincipalDashboard() {
           icon={ShieldCheck}
           iconBg="bg-[#edfdf7] dark:bg-[#06281e]"
           iconColor="text-[#087a69] dark:text-[#34d399]"
+        />
+        <StatMetricCard
+          label="PARENT MEETINGS PENDING"
+          value={meetingsError ? '—' : meetingSummary.pending}
+          subtitle={meetingsError ? 'Meeting records could not be loaded' : 'Recorded meetings with no attendance marked'}
+          subBadge={
+            meetingsError
+              ? 'UNAVAILABLE'
+              : meetingSummary.overdue > 0
+                ? `${meetingSummary.overdue} OVERDUE`
+                : meetingSummary.pending > 0
+                  ? 'PENDING'
+                  : 'NONE'
+          }
+          icon={UserCheck}
         />
       </div>
 

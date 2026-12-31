@@ -42,7 +42,6 @@ import {
   countRepeatStudents,
   departmentsOf,
   distinctCases,
-  downloadCsv,
   facultyStatusLabel,
   formatDate,
   formatDateTime,
@@ -52,6 +51,7 @@ import {
   severityLabel,
   sortByIncidentDateDesc,
 } from '../../lib/facultyCases';
+import { downloadCsv } from '../../lib/csv';
 import { isPermissionError } from '../../lib/errorMessages';
 
 const PAGE_SIZE = 6;

@@ -32,6 +32,7 @@ import PrincipalDashboard from './pages/principal/PrincipalDashboard';
 import CounsellorDashboard from './pages/counsellor/CounsellorDashboard';
 import CounsellorRecords from './pages/counsellor/CounsellorRecords';
 import ParentMeetings from './pages/hod/ParentMeetings';
+import Reports from './pages/reports/Reports';
 import ClassTeacherDashboard from './pages/classteacher/ClassTeacherDashboard';
 import { UserRole } from './types';
 
@@ -195,6 +196,19 @@ export default function App() {
                 <Route path="/admin/parent-meetings" element={
                   <RoleRoute roles={['ADMIN']}>
                     <ParentMeetings />
+                  </RoleRoute>
+                } />
+
+                {/* Reports — institutional oversight views. Every figure is
+                    derived from records the role can already read. */}
+                <Route path="/reports" element={
+                  <RoleRoute roles={['HOD', 'COMMITTEE', 'PRINCIPAL', 'ADMIN']}>
+                    <Reports />
+                  </RoleRoute>
+                } />
+                <Route path="/reports/:reportId" element={
+                  <RoleRoute roles={['HOD', 'COMMITTEE', 'PRINCIPAL', 'ADMIN']}>
+                    <Reports />
                   </RoleRoute>
                 } />
 

@@ -1,10 +1,11 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { useCases, useUsers } from '../../hooks/useData';
+import { useCases, useUsers, useParentMeetings } from '../../hooks/useData';
+import { summariseParentMeetings } from '../../lib/parentMeetings';
 import { DashboardSkeleton } from '../../components/institutional/DashboardSkeleton';
 import { SectionCard, SectionHeader, StatMetricCard, StatusBadge, ViolationBadge } from '../../components/institutional/DesignSystem';
-import { Users, Settings, Activity, ShieldCheck, ArrowRight, UserPlus, Sliders, Database, Scale, Calendar } from 'lucide-react';
+import { Users, Settings, Activity, ShieldCheck, ArrowRight, UserPlus, Sliders, Database, Scale, Calendar, UserCheck } from 'lucide-react';
 import { CaseStatus } from '../../types';
 
 export default function AdminDashboard() {
@@ -12,8 +13,9 @@ export default function AdminDashboard() {
   const navigate = useNavigate();
   const { cases, loading } = useCases();
   const { users, loading: usersLoading } = useUsers();
+  const { meetings, loading: meetingsLoading, error: meetingsError } = useParentMeetings();
 
-  if (loading || usersLoading) {
+  if (loading || usersLoading || meetingsLoading) {
     return <DashboardSkeleton />;
   }
 
@@ -22,6 +24,7 @@ export default function AdminDashboard() {
     .filter(c => c.status !== 'RESOLVED' && c.status !== 'REJECTED' && c.status !== 'WITHDRAWN')
     .sort((a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime());
   const resolvedCases = cases.filter(c => c.status === 'RESOLVED').length;
+  const meetingSummary = summariseParentMeetings(meetings);
 
   const getStatusBadge = (status: CaseStatus) => {
     switch (status) {
@@ -53,7 +56,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* 3 Stat Metrics with Easy Words */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 animate-slide-up-delay-1">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 animate-slide-up-delay-1">
         <StatMetricCard
           label="TOTAL USERS"
           value={totalUsers}
@@ -78,6 +81,21 @@ export default function AdminDashboard() {
           icon={ShieldCheck}
           iconBg="bg-[#edfdf7] dark:bg-[#064e3b]/30"
           iconColor="text-[#087a69] dark:text-[#34d399]"
+        />
+        <StatMetricCard
+          label="PARENT MEETINGS PENDING"
+          value={meetingsError ? '—' : meetingSummary.pending}
+          subtitle={meetingsError ? 'Meeting records could not be loaded' : 'Recorded meetings with no attendance marked'}
+          subBadge={
+            meetingsError
+              ? 'UNAVAILABLE'
+              : meetingSummary.overdue > 0
+                ? `${meetingSummary.overdue} OVERDUE`
+                : meetingSummary.pending > 0
+                  ? 'PENDING'
+                  : 'NONE'
+          }
+          icon={UserCheck}
         />
       </div>
 

@@ -3,6 +3,8 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useCases, useActionTypes } from '../../hooks/useData';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../lib/api';
+import { userFacingError } from '../../lib/errorMessages';
+import { todayDay } from '../../lib/dates';
 import { DashboardSkeleton } from '../../components/institutional/DashboardSkeleton';
 import {
   SectionCard,
@@ -37,7 +39,11 @@ export default function CommitteeCaseReview() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { cases, loading, refresh } = useCases();
-  const { actionTypes } = useActionTypes();
+  const {
+    actionTypes,
+    error: actionTypesError,
+    refresh: refreshActionTypes,
+  } = useActionTypes();
 
   // Admins reach this page via /admin/cases/* — keep their navigation inside the admin section
   const isAdminView = user?.role === 'ADMIN';
@@ -46,6 +52,9 @@ export default function CommitteeCaseReview() {
 
   const [selectedActionId, setSelectedActionId] = useState<string>('');
   const [committeeRemarks, setCommitteeRemarks] = useState<string>('');
+  const [complianceDeadline, setComplianceDeadline] = useState<string>('');
+  const [deadlineError, setDeadlineError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [selectedEvidenceUrl, setSelectedEvidenceUrl] = useState<string | null>(null);
 
@@ -87,6 +96,13 @@ export default function CommitteeCaseReview() {
     const selectedAction = actionTypes.find((a) => a.id === selectedActionId);
     if (!selectedAction) return;
 
+    if (complianceDeadline && complianceDeadline < todayDay()) {
+      setDeadlineError('The compliance deadline cannot be earlier than today.');
+      return;
+    }
+    setDeadlineError(null);
+    setSubmitError(null);
+
     setIsSubmitting(true);
 
     try {
@@ -100,6 +116,10 @@ export default function CommitteeCaseReview() {
           actionTypeName: selectedAction.name,
           remarks: committeeRemarks.trim() || 'Discipline committee finalized the decision.',
           assignedBy: user?.fullName || user?.email || 'Discipline Committee',
+          // A deadline is only recorded when the committee sets one. Follow-up
+          // reports treat actions without a deadline as unmeasured, not as
+          // overdue.
+          ...(complianceDeadline ? { deadline: complianceDeadline } : {}),
           createdAt: new Date().toISOString(),
         }
       });
@@ -108,6 +128,11 @@ export default function CommitteeCaseReview() {
       }
     } catch (err) {
       console.error('Error executing disciplinary resolution:', err);
+      setSubmitError(
+        userFacingError(err, 'The decision could not be saved. Please try again.')
+      );
+      setIsSubmitting(false);
+      return;
     }
 
     setIsSubmitting(false);
@@ -417,7 +442,21 @@ export default function CommitteeCaseReview() {
           />
 
           <div className="p-5 space-y-4">
-            {actionTypes.length === 0 ? (
+            {actionTypesError ? (
+              <div role="alert" className="p-3.5 rounded-[6px] bg-[#fef2f2] dark:bg-red-950/30 border border-[#fecaca] dark:border-red-900/60 text-xs text-[#b91c1c] dark:text-red-300 flex items-center justify-between gap-3">
+                <span className="flex items-center gap-2 min-w-0">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>The disciplinary action types could not be loaded, so no decision can be recorded.</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => refreshActionTypes?.()}
+                  className="shrink-0 font-bold underline hover:no-underline cursor-pointer"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : actionTypes.length === 0 ? (
               <div className="p-3.5 rounded-[6px] bg-[#fff7ed] dark:bg-amber-950/30 border border-[#fed7aa] dark:border-amber-900/60 text-xs text-[#9a3412] dark:text-amber-300 flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>
@@ -452,6 +491,34 @@ export default function CommitteeCaseReview() {
                 className="w-full text-xs p-3 rounded-[6px] border border-[#dbe3ef] dark:border-[#333333] focus:border-[#2563eb] bg-white dark:bg-[#282828] outline-none text-[#08215c] dark:text-[#f1f5f9] leading-relaxed"
               />
             </div>
+
+            {/* Compliance deadline — the only field that makes follow-up
+                reporting possible. Optional for decisions without a deadline. */}
+            <div className="space-y-1.5">
+              <label htmlFor="compliance-deadline" className="block text-[11px] font-bold text-[#08215c] dark:text-[#f1f5f9] uppercase tracking-wider">
+                Compliance Deadline <span className="text-[#64748b] dark:text-[#a1a1aa] normal-case font-medium">(optional)</span>
+              </label>
+              <input
+                id="compliance-deadline"
+                type="date"
+                min={todayDay()}
+                value={complianceDeadline}
+                onChange={(e) => {
+                  setComplianceDeadline(e.target.value);
+                  setDeadlineError(null);
+                }}
+                className="w-full sm:w-56 text-xs p-2.5 rounded-[6px] border border-[#dbe3ef] dark:border-[#333333] focus:border-[#2563eb] bg-white dark:bg-[#282828] outline-none text-[#08215c] dark:text-[#f1f5f9]"
+              />
+              <p className="text-[11px] text-[#64748b] dark:text-[#a1a1aa] leading-relaxed">
+                Set the date by which the student must complete this action. It is used in
+                follow-up reporting; leave it blank if the decision has no deadline.
+              </p>
+              {deadlineError && (
+                <p role="alert" className="text-[11px] font-semibold text-[#b91c1c] dark:text-[#f87171]">
+                  {deadlineError}
+                </p>
+              )}
+            </div>
           </div>
         </SectionCard>
       )}
@@ -479,6 +546,14 @@ export default function CommitteeCaseReview() {
                 </p>
               </div>
             )}
+            {caseData.disciplinaryAction.deadline && (
+              <div>
+                <span className="text-[10px] font-bold uppercase text-[#556987] dark:text-[#94a3b8] tracking-wider">Compliance Deadline</span>
+                <p className="text-xs font-semibold text-[#08215c] dark:text-[#f1f5f9] mt-0.5">
+                  {new Date(caseData.disciplinaryAction.deadline).toLocaleDateString()}
+                </p>
+              </div>
+            )}
             <div className="pt-2 border-t border-[#bbf7d0]/60 dark:border-emerald-800/60 text-[11px] text-[#087a69] dark:text-emerald-400">
               Resolved on {new Date(caseData.disciplinaryAction.createdAt).toLocaleDateString()} by Discipline Committee
             </div>
@@ -487,12 +562,21 @@ export default function CommitteeCaseReview() {
       )}
 
       {/* 8. PRIMARY ACTION BAR */}
+      {submitError && (
+        <div
+          role="alert"
+          className="px-3.5 py-2.5 rounded-[6px] bg-[#fef2f2] dark:bg-red-950/30 border border-[#fecaca] dark:border-red-900/60 text-xs text-[#b91c1c] dark:text-red-300 flex items-start gap-2"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <span>{submitError}</span>
+        </div>
+      )}
       {!isResolved && (
         <PrimaryActionBar
           primaryLabel="Save Decision & Close Case"
           onPrimaryClick={handleExecuteResolution}
           primaryLoading={isSubmitting}
-          primaryDisabled={actionTypes.length === 0 || !selectedActionId}
+          primaryDisabled={Boolean(actionTypesError) || actionTypes.length === 0 || !selectedActionId}
           secondaryLabel="Keep Open"
           onSecondaryClick={() => navigate(backPath)}
           statusText="COMMITTEE REVIEW"

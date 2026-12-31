@@ -1,4 +1,5 @@
 import { Case, CaseStatus } from '../types';
+import { isActionOverdue } from './disciplineActions';
 
 /**
  * Student-specific case logic.
@@ -188,7 +189,7 @@ export function hearingOf(c: Case) {
 export function followUpOf(c: Case) {
   const deadline = c.disciplinaryAction?.deadline;
   if (!deadline) return null;
-  return { deadline, overdue: new Date(deadline).getTime() < Date.now() };
+  return { deadline, overdue: isActionOverdue(c) };
 }
 
 export function formatDate(value?: string): string {

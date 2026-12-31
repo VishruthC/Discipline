@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useCases } from '../../hooks/useData';
+import { useCases, useParentMeetings } from '../../hooks/useData';
+import { summariseParentMeetings } from '../../lib/parentMeetings';
+import { isActionOverdue } from '../../lib/disciplineActions';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../lib/api';
 import { DashboardSkeleton } from '../../components/institutional/DashboardSkeleton';
@@ -27,6 +29,7 @@ export default function HODDashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { cases, loading, refresh } = useCases();
+  const { meetings, error: meetingsError } = useParentMeetings();
 
   const [isProcessing, setIsProcessing] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<Case | null>(null);
@@ -45,10 +48,12 @@ export default function HODDashboard() {
   const activeCases = cases.filter(c => c.status !== 'RESOLVED' && c.status !== 'REJECTED' && c.status !== 'WITHDRAWN');
   const resolvedCases = cases.filter(c => c.status === 'RESOLVED');
 
-  // Follow-ups due: disciplinary actions with a deadline that has passed
-  const followUpsDue = activeCases.filter(
-    c => c.disciplinaryAction?.deadline && new Date(c.disciplinaryAction.deadline) < new Date()
-  ).length;
+  // Follow-ups due: a recorded compliance deadline has passed and completion
+  // has not been recorded. Resolved cases carry most actions, so this is
+  // counted across the whole register, not only open cases.
+  const followUpsDue = cases.filter((c) => isActionOverdue(c)).length;
+
+  const meetingSummary = summariseParentMeetings(meetings);
 
   const handleApprove = async (c: Case) => {
     setIsProcessing(c.id);
@@ -112,7 +117,7 @@ export default function HODDashboard() {
       </div>
 
       {/* Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <StatMetricCard
           label="PENDING HOD REVIEW"
           value={pendingReview.length}
@@ -139,6 +144,21 @@ export default function HODDashboard() {
           icon={Calendar}
           iconBg="bg-[#feeef0] dark:bg-[#381219]"
           iconColor="text-[#dc2626] dark:text-[#f87171]"
+        />
+        <StatMetricCard
+          label="PARENT MEETINGS PENDING"
+          value={meetingsError ? '—' : meetingSummary.pending}
+          subtitle={meetingsError ? 'Meeting records could not be loaded' : 'Recorded meetings with no attendance marked'}
+          subBadge={
+            meetingsError
+              ? 'UNAVAILABLE'
+              : meetingSummary.overdue > 0
+                ? `${meetingSummary.overdue} OVERDUE`
+                : meetingSummary.pending > 0
+                  ? 'PENDING'
+                  : 'NONE'
+          }
+          icon={UserCheck}
         />
       </div>
 

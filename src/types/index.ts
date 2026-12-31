@@ -84,6 +84,14 @@ export interface ViolationCategory {
   disabled?: boolean;
 }
 
+/** A disciplinary action available to the Discipline Committee. */
+export interface DisciplinaryActionType {
+  id: string;
+  name: string;
+  description?: string;
+  disabled?: boolean;
+}
+
 export interface Evidence {
   id: string;
   caseId: string;
@@ -176,6 +184,7 @@ export interface CounsellingRecord {
   advice?: string;
   followUpDate?: string;
   status: CounsellingStatus;
+  caseId?: string;
   createdBy?: string;
   createdAt: string;
   updatedAt: string;
@@ -195,6 +204,7 @@ export interface ParentMeeting {
   actionTaken?: string;
   followUpDate?: string;
   remarks?: string;
+  caseId?: string;
   createdBy?: string;
   createdAt: string;
   updatedAt: string;

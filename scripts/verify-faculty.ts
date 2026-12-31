@@ -18,7 +18,6 @@ import {
   countRepeatStudents,
   departmentsOf,
   distinctCases,
-  escapeCsvValue,
   facultyStatusLabel,
   isFacultySeverity,
   matchesFacultyFilters,
@@ -26,13 +25,13 @@ import {
   severityLabel,
   sortByMostRecent,
 } from '../src/lib/facultyCases';
+import { escapeCsvValue } from '../src/lib/csv';
 import {
   MAX_LENGTHS,
   ReportDraft,
   hasErrors,
   validateReportDraft,
 } from '../src/lib/facultyValidation';
-import { MAX_EVIDENCE_BYTES, evidenceFileProblem } from '../src/lib/evidencePolicy';
 import { planRecommendedCategorySeed } from '../src/lib/recommendedCategories';
 
 let failures = 0;
@@ -311,7 +310,6 @@ section('Report form validation');
     description: 'Observed the incident.',
     witness: '',
     remarks: '',
-    evidence: [],
   };
   const opts = { categories, registeredUsns: ['U03ZX24S1001', 'U03ZX24S1002'], now };
 
@@ -353,45 +351,6 @@ section('Report form validation');
     'witness' in validateReportDraft({ ...valid, witness: 'x'.repeat(MAX_LENGTHS.witness + 1) }, opts),
     true
   );
-  check(
-    'failed attachment blocks submission',
-    'evidence' in validateReportDraft(
-      {
-        ...valid,
-        evidence: [
-          { id: 'a', file: {} as File, status: 'uploaded', progress: 100 },
-          { id: 'b', file: {} as File, status: 'failed', progress: 0, error: 'network' },
-        ],
-      },
-      opts
-    ),
-    true
-  );
-  check(
-    'upload still running blocks submission',
-    'evidence' in validateReportDraft(
-      { ...valid, evidence: [{ id: 'a', file: {} as File, status: 'uploading', progress: 40 }] },
-      opts
-    ),
-    true
-  );
-  check(
-    'fully uploaded attachments pass',
-    'evidence' in validateReportDraft(
-      { ...valid, evidence: [{ id: 'a', file: {} as File, status: 'uploaded', progress: 100 }] },
-      opts
-    ),
-    false
-  );
-
-  // Evidence file constraints
-  const fakeFile = (type: string, size: number) => ({ type, size, name: 'evidence.jpg' });
-  check('jpg accepted', evidenceFileProblem(fakeFile('image/jpeg', 1024)), null);
-  check('png accepted', evidenceFileProblem(fakeFile('image/png', 1024)), null);
-  check('webp accepted', evidenceFileProblem(fakeFile('image/webp', 1024)), null);
-  check('pdf rejected', Boolean(evidenceFileProblem(fakeFile('application/pdf', 1024))), true);
-  check('25MB exactly accepted', evidenceFileProblem(fakeFile('image/jpeg', MAX_EVIDENCE_BYTES)), null);
-  check('over 25MB rejected', Boolean(evidenceFileProblem(fakeFile('image/jpeg', MAX_EVIDENCE_BYTES + 1))), true);
 }
 
 // ── Result ──────────────────────────────────────────────────────────────

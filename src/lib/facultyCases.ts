@@ -278,13 +278,9 @@ export function recentFacultyEvents(cases: Case[], limit = 6): FacultyEvent[] {
 }
 
 // ── CSV EXPORT ──────────────────────────────────────────────────────────
-// RFC 4180 escaping: every field is quoted, inner quotes are doubled, and new
-// lines stay inside the quoted field rather than breaking the row.
-export function escapeCsvValue(value: unknown): string {
-  if (value === null || value === undefined) return '""';
-  const text = String(value).replace(/\r\n|\r|\n/g, '\n');
-  return `"${text.replace(/"/g, '""')}"`;
-}
+// Escaping and download live in lib/csv.ts so every export in the application
+// produces identically formatted files.
+import { escapeCsvValue } from './csv';
 
 const CSV_HEADERS = [
   'Case ID',
@@ -332,29 +328,6 @@ export function buildFacultyCsv(cases: Case[]): string {
   );
 
   return [CSV_HEADERS.map(escapeCsvValue).join(','), ...rows].join('\r\n');
-}
-
-/** Triggers the download. Returns false (and reports) instead of failing silently. */
-export function downloadCsv(filename: string, contents: string): { ok: boolean; message: string } {
-  try {
-    if (!contents) return { ok: false, message: 'There was nothing to export.' };
-    const blob = new Blob([`\uFEFF${contents}`], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    // Release the object URL once the browser has started the download.
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    return { ok: true, message: '' };
-  } catch (err) {
-    return {
-      ok: false,
-      message: err instanceof Error ? err.message : 'The export could not be generated.',
-    };
-  }
 }
 
 export function formatDateTime(value?: string): string {

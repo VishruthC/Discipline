@@ -23,6 +23,7 @@ import {
   Calendar
 } from 'lucide-react';
 import { Case } from '../../types';
+import { isActionOverdue } from '../../lib/disciplineActions';
 
 /**
  * Shared case details dialog. Read-only institutional record view:
@@ -273,7 +274,7 @@ export const CaseDetailsModal: React.FC<{ caseData: Case; onClose: () => void }>
                   {caseData.disciplinaryAction.deadline && (
                     <p className="text-[11px] font-semibold">
                       Deadline: {new Date(caseData.disciplinaryAction.deadline).toLocaleDateString()}
-                      {caseData.status !== 'RESOLVED' && new Date(caseData.disciplinaryAction.deadline) < new Date() && (
+                      {isActionOverdue(caseData) && (
                         <span className="ml-2 text-[#dc2626]">• OVERDUE</span>
                       )}
                     </p>
