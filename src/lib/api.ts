@@ -619,7 +619,7 @@ export const api = {
       try {
         // Deterministic doc ID (sanitized case id) so future updates can
         // address the document directly.
-        await setDoc(doc(db, 'cases', firestoreDocId(caseData.id)), caseData);
+        await setDoc(doc(db, 'cases', firestoreDocId(caseData.id)), stripUndefined(caseData));
       } catch (err) {
         console.warn('Firestore write omitted or offline, saving in local database:', err);
       }
@@ -641,7 +641,7 @@ export const api = {
    * not. The local cache copy is kept as an offline copy of a confirmed write.
    */
   async createCaseConfirmed(caseData: Case): Promise<Case> {
-    await setDoc(doc(db, 'cases', firestoreDocId(caseData.id)), caseData);
+    await setDoc(doc(db, 'cases', firestoreDocId(caseData.id)), stripUndefined(caseData));
 
     const localCases = [caseData, ...readLocalCases().filter(c => c.id !== caseData.id)];
     try {
